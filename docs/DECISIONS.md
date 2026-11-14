@@ -1,0 +1,81 @@
+# Entscheidungslog
+
+Jede Entscheidung: was, welche Alternativen, warum, welcher Kompromiss.
+Status: **entschieden** (umgesetzt oder fest geplant) · **offen** (wird gemessen).
+
+---
+
+## D1 – Kaskade (STT → LLM → TTS) statt Speech-to-Speech-Modell · entschieden
+- **Alternativen:** Speech-to-Speech (z. B. OpenAI Realtime, Gemini Live); gehostete Plattform (VAPI); Framework (LiveKit Agents, Pipecat).
+- **Warum:** Volle Kontrolle über jede Stufe: echtes Transkript, eigener Gesprächsstand, Tool Calls, beste Komponente pro Stufe
+  (z. B. deutsche Stimme frei wählbar). Ich kann jede Zeile erklären und jede Stufe einzeln messen.
+- **Kompromiss:** Drei Netzwerk-Hops statt einem → mehr Latenz. Gegenmittel: Streaming in jeder Stufe, Satz-für-Satz-TTS.
+  Turn-Erkennung und Unterbrechen muss ich selbst bauen (ein Framework würde das mitbringen).
+
+## D2 – Python (FastAPI) + schlichtes HTML/JS · entschieden
+- **Alternativen:** TypeScript/Next.js; Pipecat (Python-Framework).
+- **Warum:** Python kenne ich am besten; ein Prozess, keine Build-Tools; WebSocket für Audio in beide Richtungen.
+  FastAPI ist Standard, gut lesbar.
+- **Kompromiss:** Kein React-Komfort im UI; dafür weniger bewegliche Teile.
+
+## D3 – Speech-to-Text: Deepgram Nova-3 (Streaming) · entschieden
+- **Alternativen:** AssemblyAI, Whisper (OpenAI), Browser-Web-Speech-API.
+- **Warum:** Echtes Streaming mit Zwischenergebnissen, Endpointing (erkennt Sprechpause) und `UtteranceEnd`-Signal;
+  gutes Deutsch; Schlüssel vorhanden. Web-Speech-API wäre gratis, aber browserabhängig und nicht kontrollierbar.
+- **Kompromiss:** Abhängigkeit von einem Anbieter; Endpointing-Zeit ist ein Abwägen zwischen „unterbricht Denkpausen" und „wirkt langsam".
+
+## D4 – Text-to-Speech umschaltbar: Deepgram und ElevenLabs · entschieden
+- **Alternativen:** nur ein Anbieter; OpenAI TTS; Google Cloud TTS.
+- **Warum:** ElevenLabs klingt am natürlichsten (Anforderung „möglichst wenig nach Maschine"); Deepgram ist schnell,
+  günstig, deutsch (Aura-2 seit Dez. 2025, neuer: Flux TTS auf `/v2/speak`), Schlüssel schon vorhanden.
+  Gemeinsame Schnittstelle → Anbieter ist eine Einstellung, und ich kann beide im Vergleich zeigen. Zweiter Anbieter = Fallback in der Demo.
+- **Kompromiss:** Etwas mehr Code (zwei Adapter).
+
+## D5 – Sprache: Deutsch als Standard, Englisch als Einstellung · entschieden
+- **Warum:** Challenge und Firma sind deutschsprachig; Sprache ist zugleich eine der geforderten Einstellungen.
+- **Kompromiss:** Prompts, Stimmen und STT-Sprache müssen pro Sprache gepflegt werden.
+
+## D6 – Schneller Pfad / langsamer Pfad für die Gesprächsführung · entschieden (Umsetzung Phase 2)
+- **Alternativen:** Alles im Prompt (LLM merkt sich selbst, was geklärt ist); Tool Call im Antwortpfad.
+- **Warum:** Das Antwort-Modell soll nur schnell sprechen. Ein zweiter Aufruf im Hintergrund extrahiert nach jeder
+  Gründer-Antwort die Fakten in ein JSON (Thema → offen/vage/geklärt, Nachfrage gestellt ja/nein).
+  „Hakt einmal nach" wird dadurch eine Regel im Code (Zähler), nicht nur eine Bitte im Prompt → verlässlich.
+- **Kompromiss:** Zwei LLM-Aufrufe pro Turn (Kosten) und der Stand hinkt ggf. eine Antwort hinterher, falls der Extraktor
+  langsamer ist als der Gründer.
+
+## D7 – Speicherung: SQLite · entschieden
+- **Alternativen:** JSON-Dateien; Postgres.
+- **Warum:** Eine Datei, keine Infrastruktur, trotzdem echte Abfragen (Liste mit Zeitstempel, Detailansicht).
+- **Kompromiss:** Nicht für viele gleichzeitige Nutzer gedacht – für eine Demo/PoC richtig dimensioniert.
+
+## D8 – LLM-Modell für die Antworten · offen (Messung Phase 0)
+- **Kandidaten:** Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 (jeweils niedriger Effort).
+- **Kriterium:** Zeit bis zum ersten ganzen Satz (Latenz) vs. Gesprächsqualität (gute Nachfragen).
+- **Messung 14.11.2026** (`scripts/bench_latency.py`, deutscher Interview-Prompt, 5 Läufe, Median):
+
+  | Konfiguration | erstes Token | erster Satz | komplett |
+  |---|---|---|---|
+  | Opus 5.5, effort low | 1,25 s | 1,65 s | 1,96 s |
+  | Sonnet 5.5, effort low | 0,88 s | 1,22 s | 1,87 s |
+  | Sonnet 5.5, Thinking aus (`between_tools`) | 0,74 s | 1,08 s | 1,75 s |
+  | Haiku 5.5, effort low | 0,64 s | 0,85 s | 1,12 s |
+  | Haiku 5.5, Thinking aus | 0,59 s | 0,79 s | 1,04 s |
+
+  Beobachtung: Opus allein frisst schon fast das ganze Budget → raus. Haiku (Thinking an) wechselte einmal
+  ungefragt von „Sie" zu „ihr" → Tonalität muss als feste Regel in den Prompt.
+- **Ergebnis:** _Auswahl nach Rücksprache_
+
+## D9 – TTS-Stimme/Modell · offen (Messung Phase 0/1)
+- **Kandidaten:** Deepgram Aura-2 (deutsch), Deepgram Flux TTS (deutsch), ElevenLabs Flash.
+- **Kriterium:** Zeit bis zum ersten Audio + Natürlichkeit (Hörtest).
+- **Messung 14.11.2026** (REST-Streaming, linear16 24 kHz, 5 Läufe, Median, Satz mit ~6 s Audio):
+
+  | Stimme | erstes Audio | komplett |
+  |---|---|---|
+  | Deepgram Aura-2 julius-de | 0,25 s | 3,0 s |
+  | Deepgram Aura-2 elara-de | 0,25 s | 3,4 s |
+  | Deepgram Flux tobias-de | 0,32 s | 3,9 s |
+  | Deepgram Flux verena-de | 0,32 s | 4,0 s |
+
+  Audio wird schneller erzeugt als abgespielt → nur „erstes Audio" zählt für die Latenz. ElevenLabs folgt, sobald ein Key da ist.
+- **Ergebnis:** _Auswahl nach Hörtest_

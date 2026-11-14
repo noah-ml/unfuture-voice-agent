@@ -43,7 +43,9 @@ def stretch(pcm: bytes, speed: float) -> bytes:
         while not reader.empty:
             tsm.read_from(reader)
             tsm.write_to(writer)
-    tsm.flush_to(writer)
+    finished = False
+    while not finished:  # the last samples come out over several calls
+        _, finished = tsm.flush_to(writer)
     return (np.clip(writer.data[0], -1, 1) * 32767).astype(np.int16).tobytes()
 
 

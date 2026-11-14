@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Startup-Erstgespräch</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <div class="title">Startup-Erstgespräch</div>
+          <div class="sub">mit <span id="agent-name">Mila</span> · KI-Analystin</div>
+        </div>
+      </div>
+      <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="status-text">Bereit</span></div>
+    </header>
+
+    <main id="transcript" class="transcript" aria-live="polite">
+      <div id="empty" class="empty">
+        <h1>Erzählen Sie von Ihrem Startup</h1>
+        <p>Mila stellt Fragen zu Team, Produkt, Traktion, Markt und Finanzierung und hakt nach, wenn etwas offen bleibt.</p>
+        <p class="hint">Klicken Sie auf „Gespräch starten“ und erlauben Sie den Mikrofonzugriff. Am besten mit Kopfhörern sprechen.</p>
+      </div>
+    </main>
+
+    <footer class="bottom">
+      <div id="latency" class="latency" hidden>
+        <span class="lat-label">Letzte Antwort nach</span>
+        <span id="lat-total" class="lat-total">–</span>
+        <span id="lat-parts" class="lat-parts"></span>
+      </div>
+      <button id="call" class="call" type="button" data-mode="start">
+        <svg class="icon icon-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <svg class="icon icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+        <span id="call-label">Gespräch starten</span>
+      </button>
+      <div id="error" class="error" role="alert" hidden></div>
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

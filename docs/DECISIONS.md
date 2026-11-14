@@ -63,7 +63,9 @@ Status: **entschieden** (umgesetzt oder fest geplant) · **offen** (wird gemesse
 
   Beobachtung: Opus allein frisst schon fast das ganze Budget → raus. Haiku (Thinking an) wechselte einmal
   ungefragt von „Sie" zu „ihr" → Tonalität muss als feste Regel in den Prompt.
-- **Ergebnis:** _Auswahl nach Rücksprache_
+- **Ergebnis (14.11.2026):** Antworten mit **Haiku 5.5, Thinking aus** (≈ 0,8 s bis zum ersten Satz).
+  Hintergrund-Aufgaben (Gesprächsstand, Zusammenfassung) ab Phase 2 mit Sonnet 5.5 – dort zählt Qualität, nicht Tempo.
+  Wird nach echten Testgesprächen überprüft; das Modell bleibt eine Einstellung.
 
 ## D9 – TTS-Stimme/Modell · offen (Messung Phase 0/1)
 - **Kandidaten:** Deepgram Aura-2 (deutsch), Deepgram Flux TTS (deutsch), ElevenLabs Flash.
@@ -80,7 +82,7 @@ Status: **entschieden** (umgesetzt oder fest geplant) · **offen** (wird gemesse
   Audio wird schneller erzeugt als abgespielt → nur „erstes Audio" zählt für die Latenz. ElevenLabs folgt, sobald ein Key da ist.
 - **Ergebnis (Hörtest 14.11.2026):** Deepgram **Aura-2 Elara** (`aura-2-elara-de`) klingt am natürlichsten. Wunsch: etwas schneller sprechen → D10.
 
-## D10 – Sprechtempo: Zeitstreckung (WSOLA) auf dem Server · entschieden, Faktor nach Hörtest
+## D10 – Sprechtempo: Zeitstreckung (WSOLA) auf dem Server · entschieden, Faktor 1,16 (Hörtest 14.11.2026)
 - **Problem:** Deepgram-Parameter `speed` gibt es, aber nicht für deutsche Aura-2-Stimmen.
   Test: `HTTP 400 – "Requested model does not support the 'speed' parameter."`
 - **Alternativen:** Flux-Stimme (hat `speed`, klingt aber weniger gut); Wiedergabe im Browser schneller abspielen
@@ -90,3 +92,36 @@ Status: **entschieden** (umgesetzt oder fest geplant) · **offen** (wird gemesse
   gesucht, an der die Wellenformen am besten zusammenpassen. Ergebnis: schneller, Tonhöhe bleibt gleich.
   Läuft stückweise (Streaming) → praktisch keine zusätzliche Latenz.
 - **Kompromiss:** Ab ca. 1,15× hörbare Artefakte möglich; etwas CPU auf dem Server; eine Abhängigkeit mehr.
+- **Gefundener Fehler (Phase 1):** WSOLA gibt nur ganze Blöcke aus und verschluckt die letzten ~70 ms.
+  Lösung: vor dem Abschluss 100 ms Stille anhängen → abgeschnitten wird nur Stille, nie das Wortende (Test vorhanden).
+
+## D11 – Latenz im echten Gesprächsfluss · entschieden (Phase 1, 14.11.2026)
+Gemessen mit `scripts/e2e_call.py`: ein künstlicher Gründer (Deepgram-Stimme Julius) spricht in Echtzeit
+mit dem Server; gemessen wird vom Ende des letzten Wortes bis zum ersten Ton des Agenten.
+
+| Schritt | Problem | Maßnahme | Wirkung |
+|---|---|---|---|
+| Stimme | Deepgram schließt Verbindungen nach ~2 s Leerlauf → jede Antwort zahlt ~0,35 s Verbindungsaufbau | Kostenlose Vorwärm-Anfrage, sobald der Gründer fertig ist – läuft parallel, während Claude denkt | 0,64 s → 0,19–0,33 s |
+| Claude | Langer erster Satz verzögert den Start der Stimme | Erster Teil darf schon am Komma enden (ab 4 Wörtern); Prompt: kurze Reaktion zuerst | Stimme startet früher |
+| Pause erkennen | 400 ms Stille + Verarbeitung ≈ 0,75–1,1 s | 300 ms; dafür Schutz vor Abschneiden (siehe D12) | 0,64–0,82 s |
+
+Ergebnis (4 Antworten): 2,41 / 2,46 / 1,86 / 1,76 s. Größter verbleibender Posten: Claudes erstes Token
+schwankt zwischen 0,67 und 1,38 s (Anbieter-seitig). Nächster Hebel: spekulativ starten (Claude + Stimme schon
+beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem Turn-Ende abspielen).
+- **Kompromiss:** Vorwärm-Anfrage = eine zusätzliche (kostenlose) Anfrage pro Turn; Komma-Split kann die Betonung
+  minimal verändern.
+
+## D12 – Turn-Ende und Unterbrechen · entschieden (Phase 1)
+- **Problem:** Deepgram meldete eine Pause mitten im Wort („… aus der Gast | ronomie“) → Agent fiel ins Wort.
+- **Lösung:** Eine Pause zählt nur, wenn der Satz mit . ? ! endet. Sonst warten auf `UtteranceEnd`
+  (~1 s ohne neue Wörter). Billig, erklärbar, mit Tests abgesichert.
+- **Barge-in:** Spricht der Gründer ≥ 2 Wörter, während der Agent spricht oder denkt → Agent verstummt sofort,
+  Browser leert die Audio-Warteschlange, im Verlauf bleibt nur das tatsächlich Gesagte.
+- **Kompromiss:** Unfertige Sätze kosten ~0,4 s mehr Wartezeit; Echo über Lautsprecher kann ein falsches
+  Unterbrechen auslösen → Browser-Echo-Unterdrückung an, Demo mit Kopfhörern.
+
+## D13 – Testen ohne Mikrofon · entschieden (Phase 1)
+- **Unit-Tests** (`pytest`, 16 Tests) für die reine Logik: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr.
+- **End-to-End-Test** (`scripts/e2e_call.py`): synthetischer Gründer über den echten WebSocket – prüft die ganze
+  Kette inklusive Latenz, reproduzierbar, ohne dass jemand sprechen muss.
+- **Kompromiss:** TTS-Stimme als Gründer ist sauberer als echte Sprache (keine Ähs, kein Raumhall) → echte Tests im Browser bleiben nötig.

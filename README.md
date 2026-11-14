@@ -1,26 +1,31 @@
 # Startup-Erstgespräch – AI Voice-Agent
 
 Web-basierter Voice-Agent, der ein Erstgespräch mit Startup-Gründern führt
-(Coding Challenge unfuture Advisory). Gründer sprechen im Browser, der Agent antwortet mit Stimme.
+(Coding Challenge unfuture Advisory). Gründer sprechen im Browser, die Agentin „Mila“ antwortet mit Stimme,
+arbeitet sechs Themen ab, hakt bei vagen Angaben genau einmal nach, fasst am Ende zusammen und speichert
+das Ergebnis strukturiert.
 
-**Kette:** Browser-Mikrofon → Deepgram Nova-3 (Speech-to-Text) → Claude Haiku 5.5 (Antwort) →
-Deepgram Aura-2 „Elara“ (Text-to-Speech, per WSOLA auf 1,16× beschleunigt) → Browser-Lautsprecher.
-Alles läuft im Streaming; der erste Satz wird gesprochen, während Claude den Rest schreibt.
+**Schneller Pfad (sprechen):** Browser-Mikrofon → Deepgram Nova-3 (Speech-to-Text) → Claude Haiku 5.5 →
+ElevenLabs „Bella“ (eleven_v4_turbo; Fallback: Deepgram Aura-2 „Elara“) → Browser-Lautsprecher.
+Alles im Streaming; der erste Satz wird gesprochen, während Claude den Rest schreibt. Ziel < 2 s, gemessen ~1,8 s.
+
+**Langsamer Pfad (mitschreiben):** Nach jeder Antwort aktualisiert Claude Sonnet 5.5 im Hintergrund die
+Themen-Checkliste (Structured Output). Am Ende ruft Claude das Tool `save_result` auf.
 
 ## Starten
 
-1. Python 3.11+ und die Abhängigkeiten:
+1. Python 3.10+ und die Abhängigkeiten:
    ```
    python -m venv .venv
    .venv\Scripts\python -m pip install -r requirements.txt
    ```
-2. `.env.example` nach `.env` kopieren und die Keys eintragen (Anthropic, Deepgram).
+2. `.env.example` nach `.env` kopieren und die Keys eintragen (Anthropic, Deepgram, optional ElevenLabs).
 3. `start.bat` doppelklicken – oder:
    ```
    .venv\Scripts\python -m uvicorn app.main:app --port 8000
    ```
 4. Im Browser (Chrome) `http://127.0.0.1:8000` öffnen → „Gespräch starten“ → Mikrofon erlauben.
-   Kopfhörer verhindern, dass der Agent sich selbst hört.
+   Kopfhörer verhindern, dass die Agentin sich selbst hört.
 
 ### Auf dem Mac
 
@@ -34,19 +39,25 @@ bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctr
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest            # Logik: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr
-.venv\Scripts\python scripts\e2e_call.py  # simuliertes Gespräch gegen den laufenden Server (kostet Cent-Beträge)
+.venv\Scripts\python -m pytest            # 30 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS
+.venv\Scripts\python scripts\e2e_call.py  # komplettes simuliertes Interview gegen den laufenden Server
 ```
+Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Greenloop“). Tipp: Server mit
+`TTS_PROVIDER=deepgram` starten, um ElevenLabs-Guthaben zu sparen.
 
 ## Aufbau
 
 | Datei | Aufgabe |
 |---|---|
 | `app/main.py` | Webserver: Seite + WebSocket `/ws` pro Gespräch |
-| `app/session.py` | ein Gespräch: verbindet Ohr → Gehirn → Mund, Unterbrechen, Latenzmessung |
+| `app/session.py` | ein Gespräch: Ohr → Gehirn → Mund, Unterbrechen, Latenzmessung, Hintergrund-Analyse, Ende |
 | `app/stt.py` | Deepgram-Streaming + Erkennen, wann der Gründer fertig ist |
 | `app/llm.py` | Claude-Streaming + Zerlegung in Sätze |
-| `app/tts.py` | Stimmen-Anbieter + WSOLA-Tempo |
-| `app/prompts.py` | System-Prompt und Begrüßung |
-| `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript |
-| `docs/` | Plan und Entscheidungslog |
+| `app/tts.py` | Stimmen-Anbieter (ElevenLabs, Deepgram) + WSOLA-Tempo |
+| `app/interview.py` | Themen-Checkliste, Regeln (einmal nachhaken, nichts wiederholen), Briefing pro Antwort |
+| `app/analyst.py` | Hintergrund-Analyst (Structured Output) + `save_result` (Tool Calling) |
+| `app/prompts.py` | Regeln für die sprechende Agentin, Begrüßung |
+| `app/storage.py` | Gespräche speichern (Phase 2: JSON in `data/calls/`) |
+| `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte |
+| `scripts/` | Messungen (Latenz, Stimmen, Tempo) und End-to-End-Test |
+| `docs/` | Plan und Entscheidungslog (D1–D21) |

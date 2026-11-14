@@ -35,7 +35,7 @@ Status: **entschieden** (umgesetzt oder fest geplant) · **offen** (wird gemesse
 - **Warum:** Challenge und Firma sind deutschsprachig; Sprache ist zugleich eine der geforderten Einstellungen.
 - **Kompromiss:** Prompts, Stimmen und STT-Sprache müssen pro Sprache gepflegt werden.
 
-## D6 – Schneller Pfad / langsamer Pfad für die Gesprächsführung · entschieden (Umsetzung Phase 2)
+## D6 – Schneller Pfad / langsamer Pfad für die Gesprächsführung · umgesetzt (Phase 2, Details D15–D17)
 - **Alternativen:** Alles im Prompt (LLM merkt sich selbst, was geklärt ist); Tool Call im Antwortpfad.
 - **Warum:** Das Antwort-Modell soll nur schnell sprechen. Ein zweiter Aufruf im Hintergrund extrahiert nach jeder
   Gründer-Antwort die Fakten in ein JSON (Thema → offen/vage/geklärt, Nachfrage gestellt ja/nein).
@@ -48,7 +48,7 @@ Status: **entschieden** (umgesetzt oder fest geplant) · **offen** (wird gemesse
 - **Warum:** Eine Datei, keine Infrastruktur, trotzdem echte Abfragen (Liste mit Zeitstempel, Detailansicht).
 - **Kompromiss:** Nicht für viele gleichzeitige Nutzer gedacht – für eine Demo/PoC richtig dimensioniert.
 
-## D8 – LLM-Modell für die Antworten · offen (Messung Phase 0)
+## D8 – LLM-Modell für die Antworten · entschieden (Haiku 5.5)
 - **Kandidaten:** Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 (jeweils niedriger Effort).
 - **Kriterium:** Zeit bis zum ersten ganzen Satz (Latenz) vs. Gesprächsqualität (gute Nachfragen).
 - **Messung 14.11.2026** (`scripts/bench_latency.py`, deutscher Interview-Prompt, 5 Läufe, Median):
@@ -144,3 +144,72 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **End-to-End-Test** (`scripts/e2e_call.py`): synthetischer Gründer über den echten WebSocket – prüft die ganze
   Kette inklusive Latenz, reproduzierbar, ohne dass jemand sprechen muss.
 - **Kompromiss:** TTS-Stimme als Gründer ist sauberer als echte Sprache (keine Ähs, kein Raumhall) → echte Tests im Browser bleiben nötig.
+- **Phase 2:** Der simulierte Gründer ist jetzt Claude Haiku mit einem Faktenblatt („Greenloop“). Er antwortet live auf
+  jede Frage, die erste Traktions-Antwort absichtlich vage → testet Nachhaken, Themenwechsel, Abschluss und Ergebnis.
+
+---
+
+# Phase 2 – Gesprächsführung
+
+## D15 – Themen-Checkliste mit Zähler im Code · umgesetzt (Phase 2)
+- **Was:** Sechs Themen (Team, Produkt & Stand, Traktion, Markt & Wettbewerb, Finanzierungsbedarf, Geplante Runde),
+  jedes mit Status *offen / vage / geklärt*, Notizen und einem **Frage-Zähler**. Ein Thema ist abgeschlossen, wenn es
+  geklärt ist **oder** zweimal danach gefragt wurde (Frage + genau eine Nachfrage).
+- **Warum:** „Hakt einmal nach“ und „wiederholt sich nicht“ sind Regeln, die immer gelten müssen. Ein Zähler im Code
+  ist verlässlich; eine Bitte im Prompt nicht. Die Themen sind Daten → in Phase 4 als Fragenkatalog einstellbar.
+- **Wer zählt?** Das Hintergrund-Modell sagt nur, *welches* Thema die letzte Frage hatte. Gezählt wird im Code – jede
+  Agent-Nachricht genau einmal, auch wenn die Analyse zweimal läuft (Test vorhanden).
+- **Kompromiss:** Eine Frage, die zwei Themen berührt, zählt für beide.
+
+## D16 – Explizite Anweisung pro Antwort statt weicher Regeln · umgesetzt (Phase 2)
+- **Problem (Test 1):** Mit allgemeinen Regeln („nicht nach Geklärtem fragen“) fragte Haiku viermal nach Traktion.
+- **Lösung:** Der Code baut vor jeder Antwort ein Briefing mit Namen: „War die letzte Antwort zu *Traktion* vage, hake
+  einmal nach; sonst frage nach *Markt & Wettbewerb*. Tabu: Team, Produkt.“ Dazu: max. 35 Wörter, keine Doppelfragen,
+  keine erfundenen Namen, Korrekturen nur kurz bestätigen.
+- **Ergebnis (Test 2–4):** Jedes Thema höchstens zweimal gefragt (Ausnahme: Fragen, die zwei Themen berühren).
+- **Kompromiss:** Der Code entscheidet die Reihenfolge; das Modell entscheidet nur, ob nachgehakt wird (es sieht die
+  neueste Antwort, der Code noch nicht).
+
+## D17 – Hintergrund-Analyst mit strukturierter Ausgabe · umgesetzt (Phase 2)
+- **Was:** Nach jeder Agent-Antwort liest Claude **Sonnet 5.5** das ganze Gespräch und gibt den Stand als JSON zurück
+  (Structured Output mit JSON-Schema → Format garantiert). Dauer ~3 s; niemand wartet darauf, weil der Gründer erst
+  zuhört und dann antwortet.
+- **Warum Sonnet:** Hier zählt Qualität (vage vs. geklärt richtig erkennen), nicht Tempo.
+- **Absicherung:** Server-seitiger Fallback (`fallbacks: "default"`): Lehnt Sonnets Sicherheitsfilter fälschlich ab,
+  läuft dieselbe Anfrage automatisch auf einem Ersatzmodell.
+- **Kompromiss:** Der Stand hinkt eine Antwort hinterher → im Briefing steht das ausdrücklich, und das sprechende Modell
+  sieht die neueste Antwort selbst. Kosten: ein zusätzlicher Sonnet-Aufruf pro Runde.
+
+## D18 – Ergebnis per Tool Calling, parallel zur Verabschiedung · umgesetzt (Phase 2)
+- **Was:** Am Ende ruft Claude das Tool `save_result` auf (Startup, Sektor, Stage, Team, Produkt, Traktion, Markt,
+  Finanzierungsbedarf, Runde, offene Punkte, nächster Schritt, Zusammenfassung). `strict: true` garantiert das Schema;
+  mein Code führt das Tool aus (speichert, zeigt die Ergebnis-Karte).
+- **Messung:** ~7 s. Deshalb startet der Aufruf **gleichzeitig mit der Verabschiedung** (die ~10 s dauert) → das Ergebnis
+  ist fertig, wenn die Stimme verstummt.
+- **Hinweis:** Erzwingen eines Tools (`tool_choice`) ist bei Sonnet 5.5 nicht erlaubt → Steuerung über den Prompt,
+  Prüfung im Code, ob das Tool wirklich aufgerufen wurde.
+
+## D19 – Weiterreden erkennen, bevor man ins Wort fällt · umgesetzt (Phase 2)
+- **Problem:** Mehrere Sätze mit Pausen („Hallo Mila. … Danke für die Zeit. … Wir sind Green Loop.“) → jede Pause nach
+  einem vollständigen Satz beendet den Turn → Agent fängt an, wird unterbrochen.
+- **Lösung:** Solange noch **kein Ton** der Antwort abgespielt wurde, wird die vorbereitete Antwort leise verworfen, sobald
+  der Gründer weiterredet. Signal 1: erstes Wort im Zwischenergebnis (~1 s). Signal 2 (schneller): Deepgrams
+  Sprachaktivitäts-Erkennung `SpeechStarted` (~0,2 s). Sicherheitsnetz: Kommen nach `SpeechStarted` keine Wörter
+  (Rauschen), antwortet der Agent nach 1,5 s trotzdem → das Gespräch kann nie hängen bleiben.
+- **Ergebnis:** Test 4: 6 Antworten leise verworfen, nur 2 hörbare Unterbrechungen (Test 3: 5); Latenz unverändert.
+- **Kompromiss:** Verworfene Antworten kosten ein paar Tokens.
+
+## D20 – Gesprächsende und Speichern · umgesetzt (Phase 2)
+- **Automatisch:** Sind alle Themen abgeschlossen (oder will der Gründer aufhören), fasst der Agent zusammen und
+  verabschiedet sich; danach legt der Server auf, sobald die Verabschiedung zu Ende gespielt ist.
+- **Stopp-Knopf:** Erst Spracherkennung sauber schließen, dann Ergebnis erstellen, dann auflegen. (Gefundener Fehler:
+  Während des Speicherns kam kein Audio mehr bei Deepgram an → nach 10 s trennte Deepgram → falsche Fehlermeldung.)
+- **Tab geschlossen:** Gespräch wird trotzdem gespeichert.
+- **Speicherort Phase 2:** eine JSON-Datei pro Gespräch in `data/calls/` (Transkript mit Zeitstempeln, Checkliste,
+  Ergebnis, Latenzen). Phase 3: SQLite + Verlaufsansicht.
+
+## D21 – Zahlen als Wörter statt Deepgram-Formatierung · umgesetzt (Phase 2)
+- **Problem:** Mit `smart_format` wurden deutsche Zahlen zerstückelt („achthunderttausend“ → „8000000 0 0“) → der Agent
+  fragte nach, der Gründer korrigierte.
+- **Lösung:** `smart_format` aus, `punctuate` an (Satzzeichen braucht die Turn-Erkennung). Zahlen kommen als Wörter –
+  Claude liest „achthunderttausend“ problemlos und schreibt in Notizen „800'000 CHF“.

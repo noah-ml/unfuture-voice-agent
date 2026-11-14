@@ -30,11 +30,13 @@ def test_pause_after_unfinished_sentence_does_not_end_the_turn():
         ("turn_end", "meine Mitgründerin kommt aus der Gast Gastronomie.")]
 
 
-def test_unfinished_sentence_still_ends_after_utterance_end():
-    t = TurnAssembler()
-    t.feed(result("und dann", is_final=True, speech_final=True, end=1.0))
-    events = t.feed({"type": "UtteranceEnd", "last_word_end": 1.0})
-    assert [(e.kind, e.text) for e in events] == [("turn_end", "und dann")]
+def test_utterance_end_does_not_close_an_unfinished_sentence():
+    t = TurnAssembler()   # Mac test: "... ich bringe Erfahrung in" (thinking pause) "Computer Science."
+    t.feed(result("ich bringe Erfahrung in", is_final=True, speech_final=True, end=1.0))
+    assert t.feed({"type": "UtteranceEnd", "last_word_end": 1.0}) == []
+    assert t.parts == ["ich bringe Erfahrung in"]          # kept; the watchdog decides after 3 s
+    events = t.feed(result("Computer Science.", is_final=True, speech_final=True, end=4.0))
+    assert [(e.kind, e.text) for e in events] == [("turn_end", "ich bringe Erfahrung in Computer Science.")]
 
 
 def test_utterance_end_closes_a_turn_when_speech_final_never_came():

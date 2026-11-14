@@ -105,6 +105,7 @@ function onEvent(ev) {
         cleanup();
         setTimeout(() => location.reload(), 1000);
       }
+      $("#voice").textContent = ev.voice ? ` · Stimme: ${ev.voice}` : "";
       break;
     case "status": setStatus(ev.state); break;
     case "user_interim": showUser(ev.text, true); break;

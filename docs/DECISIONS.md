@@ -226,3 +226,19 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   bleibt nie hängen – egal welches Signal fehlt. 5 Tests.
 - **Test im echten Browser:** Chrome headless mit WAV-Datei als Mikrofon, gesteuert über das DevTools-Protokoll,
   Screenshots. Prüft das, was der Python-Test nicht sieht: Seite, Mikrofon-Worklet, Wiedergabe, Checkliste, Stopp-Knopf.
+
+## D23 – Echtes Mikrofon: Sprachaktivität verwirft nichts mehr, Denkpausen bekommen 3 s · umgesetzt (14.11.2026)
+- **Befund (Server-Log vom Mac):** Antworten brauchten über 3 s. Drei Ursachen:
+  1. Nach „… mit Masterabschluss.“ wurde die vorbereitete Antwort zweimal verworfen, obwohl der Gründer nichts mehr
+     sagte – Deepgrams Sprachaktivität (`SpeechStarted`) reagierte auf Atmen/Raumgeräusche. Erst der Wächter antwortete
+     nach 2 s → 3,33 s. Im Test war das Fake-Mikrofon digital still, darum fiel es dort nicht auf.
+  2. Denkpause mitten im Satz („… und ich bringe Erfahrung in“ – 2 s – „Computer Science“): Die Agentin wartete 2,2 s,
+     fing an und wurde unterbrochen.
+  3. Auf dem Mac fehlte der ElevenLabs-Key → Ersatzstimme.
+- **Lösung:** (1) Sprachaktivität verlängert nur noch die Stille-Uhr, verwirft aber nichts; verworfen wird nur bei
+  echten Wörtern. (2) Ein Satz ohne . ? ! wird weder von `speech_final` noch von `UtteranceEnd` beendet, sondern erst
+  nach 3 s Stille (Wächter). Vollständige Sätze werden weiter sofort beantwortet. (3) Die aktive Stimme steht unten auf
+  der Seite, inklusive Hinweis, wenn die Ersatzstimme läuft.
+- **Lehre:** Simulierte Tests sind sauberer als die Wirklichkeit. Das Server-Log mit Latenz pro Schritt und „via“ hat
+  die Ursache in Minuten gezeigt.
+- **Kompromiss:** Unvollständige Sätze kosten bis zu 3 s Wartezeit – bewusst, weil dort fast immer noch etwas kommt.

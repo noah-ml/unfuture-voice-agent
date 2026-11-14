@@ -78,4 +78,15 @@ Status: **entschieden** (umgesetzt oder fest geplant) · **offen** (wird gemesse
   | Deepgram Flux verena-de | 0,32 s | 4,0 s |
 
   Audio wird schneller erzeugt als abgespielt → nur „erstes Audio" zählt für die Latenz. ElevenLabs folgt, sobald ein Key da ist.
-- **Ergebnis:** _Auswahl nach Hörtest_
+- **Ergebnis (Hörtest 14.11.2026):** Deepgram **Aura-2 Elara** (`aura-2-elara-de`) klingt am natürlichsten. Wunsch: etwas schneller sprechen → D10.
+
+## D10 – Sprechtempo: Zeitstreckung (WSOLA) auf dem Server · entschieden, Faktor nach Hörtest
+- **Problem:** Deepgram-Parameter `speed` gibt es, aber nicht für deutsche Aura-2-Stimmen.
+  Test: `HTTP 400 – "Requested model does not support the 'speed' parameter."`
+- **Alternativen:** Flux-Stimme (hat `speed`, klingt aber weniger gut); Wiedergabe im Browser schneller abspielen
+  (`playbackRate` → Mickey-Maus-Effekt, Tonhöhe steigt); ElevenLabs (hat `speed`, später als Option).
+- **Lösung:** WSOLA (Waveform Similarity Overlap-Add) über die Bibliothek `audiotsm`: Das Audio wird in kleine,
+  überlappende Stücke (~20–50 ms) geschnitten und dichter wieder zusammengesetzt; an jeder Naht wird die Stelle
+  gesucht, an der die Wellenformen am besten zusammenpassen. Ergebnis: schneller, Tonhöhe bleibt gleich.
+  Läuft stückweise (Streaming) → praktisch keine zusätzliche Latenz.
+- **Kompromiss:** Ab ca. 1,15× hörbare Artefakte möglich; etwas CPU auf dem Server; eine Abhängigkeit mehr.

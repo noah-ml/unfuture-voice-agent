@@ -2,6 +2,24 @@
 
 Stand: 14.11.2026 · Präsentation: in 3–5 Tagen
 
+## Fortschritt (Ende 14.11.2026, Sicherungspunkt `checkpoint-2026-11-14`)
+
+| Phase | Status | Ergebnis |
+|---|---|---|
+| 0 Setup + Messung | ✅ | Modelle/Stimmen gemessen, Haiku 5.5 gewählt (D8) |
+| 1 Voice-Loop | ✅ | Streaming-Kette, Unterbrechen, Latenz pro Antwort sichtbar |
+| Stimme | ✅ | ElevenLabs Bella (v4 Turbo), Ersatz Deepgram Elara mit automatischem Umschalten (D14, D24) |
+| 2 Gesprächsführung | ✅ | Checkliste, einmal nachhaken, Hintergrund-Analyst, `save_result`-Tool, Auto-Ende (D15–D20) |
+| Robustheit (echtes Mikrofon, Mac) | ✅ | Versionsprüfung, Wächter, Denkpausen 3 s, Stimmen-Ausfall (D22–D24) |
+| 3 Speicherung + Verlauf | ⏭ als Nächstes | SQLite statt JSON, Liste vergangener Gespräche mit Zeitstempel |
+| 4 Einstellungen | offen | Name, Ton, Sprache, Stimme, Fragenkatalog, Geduld (Pausenlänge) |
+| 5 UI/UX | offen | |
+| 6 Bonus | offen | Websuche zum Startup, Export |
+| 7 Tests + Demo | offen | Kosten pro Gespräch, Demo-Skript, Generalprobe |
+
+Tests: 38 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome) ·
+Test mit echter Stimme auf dem Mac (läuft mit Version 875d8633).
+
 ## 1. Ziel in einem Satz
 Ein Gründer spricht im Browser mit einem KI-Agenten, der ein strukturiertes Erstgespräch führt
 (Team, Produkt/Stand, Traktion, Markt/Wettbewerb, Finanzierungsbedarf/Runde), bei vagen Angaben

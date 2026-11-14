@@ -22,13 +22,20 @@
       <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="status-text">Bereit</span></div>
     </header>
 
-    <main id="transcript" class="transcript" aria-live="polite">
-      <div id="empty" class="empty">
-        <h1>Erzählen Sie von Ihrem Startup</h1>
-        <p>Mila stellt Fragen zu Team, Produkt, Traktion, Markt und Finanzierung und hakt nach, wenn etwas offen bleibt.</p>
-        <p class="hint">Klicken Sie auf „Gespräch starten“ und erlauben Sie den Mikrofonzugriff. Am besten mit Kopfhörern sprechen.</p>
-      </div>
-    </main>
+    <div class="stage">
+      <main id="transcript" class="transcript" aria-live="polite">
+        <div id="empty" class="empty">
+          <h1>Erzählen Sie von Ihrem Startup</h1>
+          <p>Mila stellt Fragen zu Team, Produkt, Traktion, Markt und Finanzierung und hakt nach, wenn etwas offen bleibt.</p>
+          <p class="hint">Klicken Sie auf „Gespräch starten“ und erlauben Sie den Mikrofonzugriff. Am besten mit Kopfhörern sprechen.</p>
+        </div>
+      </main>
+
+      <aside class="topics" aria-label="Gesprächsstand">
+        <div class="topics-head">Gesprächsstand</div>
+        <ol id="topic-list" class="topic-list"></ol>
+      </aside>
+    </div>
 
     <footer class="bottom">
       <div id="latency" class="latency" hidden>

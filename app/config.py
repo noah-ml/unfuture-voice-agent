@@ -23,8 +23,10 @@ TTS_SAMPLE_RATE = 24000   # TTS -> server -> browser (16-bit mono PCM)
 class Settings:
     agent_name: str = "Mila"
     language: str = "de"                    # STT language + prompt language
-    llm_model: str = "claude-haiku-5-5"     # D8: fastest first sentence
-    tts_provider: str = "elevenlabs"        # falls back to Deepgram if key or voice is missing
+    llm_model: str = "claude-haiku-5-5"     # D8: fastest first sentence (fast path: speaking)
+    analyst_model: str = "claude-sonnet-5-5"  # D6: background note-taker + final result (quality over speed)
+    # falls back to Deepgram if key or voice is missing; TTS_PROVIDER=deepgram saves ElevenLabs credits in tests
+    tts_provider: str = os.environ.get("TTS_PROVIDER", "elevenlabs")
     tts_speed: float = 1.16                 # Deepgram: WSOLA (D10); ElevenLabs Flash: native; v4: not supported
     deepgram_voice: str = "aura-2-elara-de"     # D9: fallback voice
     elevenlabs_voice: str = "hpp4J3VqNfWAUOO0d1Us"  # "Bella - Professional, Bright, Warm" (listening test D14)

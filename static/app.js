@@ -1,18 +1,22 @@
-// Browser side of the call: microphone -> server, server audio -> speakers, events -> transcript.
+// Browser side of the call: microphone -> server, server audio -> speakers, events -> transcript + checklist.
 const $ = (sel) => document.querySelector(sel);
 
 const STATUS_TEXT = {
   idle: "Bereit", connecting: "Verbinde …", listening: "Hört zu", thinking: "Denkt nach",
-  speaking: "Spricht", ended: "Beendet",
+  speaking: "Spricht", saving: "Speichert Ergebnis …", ended: "Beendet",
 };
+const TOPIC_STATUS = { open: "offen", vague: "vage", clear: "geklärt" };
+const DEFAULT_TOPICS = ["Team", "Produkt & Stand", "Traktion", "Markt & Wettbewerb", "Finanzierungsbedarf", "Geplante Runde"]
+  .map((title) => ({ title, status: "open", notes: "", asked: 0, closed: false }));
 const TTS_SAMPLE_RATE = 24000;
 
 const call = {
-  ws: null, ctx: null, stream: null, mic: null, running: false,
+  ws: null, ctx: null, stream: null, mic: null, running: false, stopTimer: null,
   nextTime: 0, sources: new Set(),       // audio playback queue
   agentMsg: null, agentTurn: -1, userMsg: null,
 };
 
+renderTopics(DEFAULT_TOPICS);
 $("#call").addEventListener("click", () => (call.running ? stopCall() : startCall()));
 
 // ---------- start / stop ----------
@@ -46,6 +50,7 @@ async function startCall() {
     ws.send(JSON.stringify({ type: "start" }));
     call.running = true;
     clearTranscript();
+    renderTopics(DEFAULT_TOPICS);
     setButton("stop", "Gespräch beenden");
   };
   call.mic.port.onmessage = (e) => {
@@ -54,25 +59,39 @@ async function startCall() {
   ws.onmessage = (e) => (typeof e.data === "string" ? onEvent(JSON.parse(e.data)) : playAudio(e.data));
   ws.onerror = () => showError("Verbindung zum Server fehlgeschlagen. Läuft der Server?");
   ws.onclose = () => {
-    if (call.running) { cleanup(); setStatus("ended"); }
+    if (call.ws) { cleanup(); setStatus("ended"); }
   };
 }
 
+// Stop button: stop listening and speaking at once, but keep the connection open until the
+// server has stored the result and sent it back ("result", then "ended").
 function stopCall() {
-  if (call.ws && call.ws.readyState === WebSocket.OPEN) call.ws.send(JSON.stringify({ type: "stop" }));
-  cleanup();
-  setStatus("ended");
+  if (!call.ws || call.ws.readyState !== WebSocket.OPEN) { cleanup(); setStatus("ended"); return; }
+  call.ws.send(JSON.stringify({ type: "stop" }));
+  call.running = false;
+  stopMic();
+  stopPlayback();
+  setButton("busy", "Ergebnis wird erstellt …");
+  setStatus("saving");
+  call.stopTimer = setTimeout(() => { cleanup(); setStatus("ended"); }, 35000);
+}
+
+function stopMic() {
+  if (call.stream) call.stream.getTracks().forEach((t) => t.stop());
+  if (call.mic) call.mic.port.onmessage = null;
 }
 
 function cleanup() {
   call.running = false;
+  clearTimeout(call.stopTimer);
   stopPlayback();
-  if (call.stream) call.stream.getTracks().forEach((t) => t.stop());
-  if (call.mic) call.mic.port.onmessage = null;
-  if (call.ws && call.ws.readyState <= WebSocket.OPEN) call.ws.close();
+  stopMic();
+  const ws = call.ws;
+  call.ws = null;
+  if (ws && ws.readyState <= WebSocket.OPEN) ws.close();
   if (call.ctx) call.ctx.close();
-  Object.assign(call, { ws: null, ctx: null, stream: null, mic: null, agentMsg: null, userMsg: null, agentTurn: -1 });
-  setButton("start", "Gespräch starten");
+  Object.assign(call, { ctx: null, stream: null, mic: null, agentMsg: null, userMsg: null, agentTurn: -1 });
+  setButton("start", "Neues Gespräch starten");
 }
 
 // ---------- server events ----------
@@ -83,6 +102,8 @@ function onEvent(ev) {
     case "user_final": showUser(ev.text, false); call.agentMsg = null; break;
     case "agent": showAgent(ev.text, ev.turn); break;
     case "latency": showLatency(ev); break;
+    case "state": renderTopics(ev.topics); break;
+    case "result": renderTopics(ev.topics); showResult(ev.result); break;
     case "interrupt":
       stopPlayback();
       if (call.agentMsg) call.agentMsg.classList.add("cut");
@@ -173,6 +194,81 @@ function showLatency(ev) {
 function scrollDown() {
   const t = $("#transcript");
   t.scrollTop = t.scrollHeight;
+}
+
+// ---------- live checklist ----------
+function renderTopics(topics) {
+  const list = $("#topic-list");
+  list.innerHTML = "";
+  for (const t of topics) {
+    const li = document.createElement("li");
+    li.className = "topic";
+    li.dataset.status = t.status;
+    const icon = t.status === "clear" ? "✓" : t.status === "vague" ? "~" : "";
+    let tag = TOPIC_STATUS[t.status];
+    if (t.status === "vague" && t.closed) tag += " · nachgehakt";
+    li.innerHTML = `<span class="ico"></span><div><div class="name"><span class="t"></span><span class="tag"></span></div><div class="notes"></div></div>`;
+    li.querySelector(".ico").textContent = icon;
+    li.querySelector(".t").textContent = t.title;
+    li.querySelector(".tag").textContent = tag;
+    li.querySelector(".notes").textContent = t.notes || "";
+    list.appendChild(li);
+  }
+}
+
+// ---------- result card ----------
+const RESULT_FIELDS = [
+  ["team", "Team"], ["product", "Produkt"], ["traction", "Traktion"], ["market", "Markt & Wettbewerb"],
+  ["funding_need", "Finanzierungsbedarf"], ["round", "Runde"], ["next_step", "Nächster Schritt"],
+];
+
+function showResult(result) {
+  const card = document.createElement("section");
+  card.className = "result";
+  const h = document.createElement("h2");
+  card.appendChild(h);
+  if (!result) {
+    h.textContent = "Kein Ergebnis";
+    const p = document.createElement("p");
+    p.textContent = "Das Gespräch war zu kurz für eine Auswertung.";
+    card.appendChild(p);
+  } else {
+    h.textContent = `Ergebnis gespeichert: ${result.startup}`;
+    const chips = document.createElement("div");
+    chips.className = "chips";
+    for (const v of [result.sector, result.stage]) {
+      const c = document.createElement("span");
+      c.className = "chip";
+      c.textContent = v;
+      chips.appendChild(c);
+    }
+    const summary = document.createElement("p");
+    summary.textContent = result.summary;
+    const dl = document.createElement("dl");
+    for (const [key, label] of RESULT_FIELDS) {
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      dd.textContent = result[key];
+      dl.append(dt, dd);
+    }
+    if (result.open_points && result.open_points.length) {
+      const dt = document.createElement("dt");
+      dt.textContent = "Offene Punkte";
+      const dd = document.createElement("dd");
+      const ul = document.createElement("ul");
+      for (const p of result.open_points) {
+        const li = document.createElement("li");
+        li.textContent = p;
+        ul.appendChild(li);
+      }
+      dd.appendChild(ul);
+      dl.append(dt, dd);
+    }
+    card.append(chips, summary, dl);
+  }
+  $("#transcript").appendChild(card);
+  scrollDown();
 }
 
 // ---------- small UI helpers ----------

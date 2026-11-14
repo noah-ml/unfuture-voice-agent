@@ -1,6 +1,8 @@
 """One call: connects the browser, the ear (STT), the brain (Claude) and the mouth (TTS).
 
-Browser  --audio-->  Deepgram STT  --turn finished-->  Claude  --sentences-->  TTS  --audio-->  Browser
+Fast path:  Browser --audio--> Deepgram STT --turn finished--> Claude Haiku --sentences--> TTS --audio--> Browser
+Slow path:  after every agent reply, Claude Sonnet updates the interview state in the background (analyst.py).
+End:        the agent summarises and says goodbye; meanwhile Claude calls save_result; the call is stored.
 """
 import asyncio
 import contextlib
@@ -8,20 +10,30 @@ import json
 import logging
 import time
 from collections import deque
+from dataclasses import asdict
+from datetime import datetime
 
 import aiohttp
 from anthropic import AsyncAnthropic
 from fastapi import WebSocket
 
+from .analyst import analyze, save_result
 from .config import MIC_SAMPLE_RATE, Settings
+from .interview import Interview
 from .llm import stream_sentences
 from .prompts import CALL_STARTED, greeting, system_prompt
+from .storage import save_call
 from .stt import DeepgramSTT, TurnAssembler, TurnEvent
 from .tts import TempoStretcher, make_tts
 
 log = logging.getLogger("call")
 
-BARGE_IN_WORDS = 2  # founder must say at least this many words to interrupt the agent
+BARGE_IN_WORDS = 2      # founder must say at least this many words to interrupt the agent while it speaks
+RESUME_AFTER_S = 1.5    # voice activity but no words (noise, a breath): answer anyway after this wait
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 class AudioClock:
@@ -64,24 +76,37 @@ class CallSession:
         self.tts = make_tts(http, settings)
         self.turns = TurnAssembler()
         self.clock = AudioClock(MIC_SAMPLE_RATE)
-        self.messages: list[dict] = [{"role": "user", "content": CALL_STARTED}]
+        self.interview = Interview()
+        self.messages: list[dict] = [{"role": "user", "content": CALL_STARTED}]  # what Claude sees
+        self.transcript: list[dict] = []   # what we store: who said what, when
+        self.latencies: list[dict] = []
+        self.started_at = _now()
         self.send_lock = asyncio.Lock()
         self.reply_task: asyncio.Task | None = None
         self.warm_task: asyncio.Task | None = None
+        self.analysis_task: asyncio.Task | None = None
+        self.analysis_dirty = False
+        self.result_task: asyncio.Task | None = None
+        self.final_task: asyncio.Task | None = None
+        self.finish_task: asyncio.Task | None = None
+        self.stt_task: asyncio.Task | None = None
         self.browser_playing = False
+        self.reply_audio_started = False   # has the founder already heard anything of the current reply?
+        self.reply_metrics: dict | None = None   # timing of the current reply (None for the greeting)
+        self.resume_task: asyncio.Task | None = None
         self.turn_no = 0
         self.state = ""
 
     # ---------- lifecycle ----------
     async def run(self):
         await self.ws.accept()
-        stt_task = None
         try:
             if not await self._wait_for_start():
                 return
             await self.stt.connect()
-            stt_task = asyncio.create_task(self._stt_loop())
+            self.stt_task = asyncio.create_task(self._stt_loop())
             prewarm = asyncio.create_task(self._prewarm_claude())  # noqa: F841 - runs in the background
+            await self._send({"type": "state", **self.interview.snapshot()})
             self.reply_task = asyncio.create_task(self._speak(_fixed([greeting(self.s)])))
             await self._browser_loop()
         except Exception:
@@ -89,10 +114,13 @@ class CallSession:
             with contextlib.suppress(Exception):
                 await self._send({"type": "error", "text": "Interner Fehler – bitte Gespräch neu starten."})
         finally:
-            for task in (self.reply_task, stt_task):
+            for task in (self.reply_task, self.analysis_task, self.resume_task):
                 if task:
                     task.cancel()
-            await self.stt.close()
+            await self._stop_listening()
+            if self.turn_no > 0 and self.final_task is None:  # tab closed mid-call: still store it
+                with contextlib.suppress(Exception):
+                    await self._finalize("disconnected")
             log.info("call ended after %d founder turns", self.turn_no)
 
     async def _wait_for_start(self) -> bool:
@@ -120,12 +148,16 @@ class CallSession:
                 await self.stt.send_audio(msg["bytes"])
             elif msg.get("text"):
                 event = json.loads(msg["text"])
-                if event.get("type") == "stop":
+                if event.get("type") == "stop":             # stop button: store what we have, then end
+                    if self._replying():
+                        self.reply_task.cancel()
+                    await self._stop_listening()  # otherwise Deepgram times out while we save
+                    await self._finalize("stopped")
                     await self._send({"type": "ended"})
                     return
                 if event.get("type") == "playback_idle":   # browser finished playing all audio
                     self.browser_playing = False
-                    if not self._replying():
+                    if not self._replying() and self.final_task is None:
                         await self._status("listening")
 
     # ---------- Deepgram -> server ----------
@@ -133,9 +165,19 @@ class CallSession:
         try:
             async for msg in self.stt.messages():
                 for ev in self.turns.feed(msg):
-                    if ev.kind == "interim":
+                    if ev.kind == "speech_started":
+                        # founder speaks again before we made a sound -> discard the prepared answer
+                        if self._replying() and not self.reply_audio_started and self.reply_metrics is not None:
+                            await self._drop_prepared_reply(resume=True)
+                    elif ev.kind == "interim":
                         await self._send({"type": "user_interim", "text": ev.text})
-                        if self._agent_active() and len(ev.text.split()) >= BARGE_IN_WORDS:
+                        words = len(ev.text.split())
+                        if words and self.resume_task is not None:  # real words: the turn continues
+                            self.resume_task.cancel()
+                            self.resume_task = None
+                        if self._replying() and not self.reply_audio_started and words >= 1:
+                            await self._drop_prepared_reply()
+                        elif self._agent_active() and words >= BARGE_IN_WORDS:
                             await self._interrupt()
                     else:
                         await self._on_turn_end(ev)
@@ -143,25 +185,53 @@ class CallSession:
             raise
         except Exception:
             log.exception("speech recognition failed")
-        await self._send({"type": "error", "text": "Spracherkennung getrennt – bitte Gespräch neu starten."})
+        if self.final_task is None:  # an unexpected disconnect, not the end of the call
+            await self._send({"type": "error", "text": "Spracherkennung getrennt – bitte Gespräch neu starten."})
+
+    async def _stop_listening(self):
+        if self.stt_task is not None:
+            self.stt_task.cancel()
+        await self.stt.close()
 
     async def _on_turn_end(self, ev: TurnEvent):
+        if self.final_task is not None:  # call is already being wrapped up
+            return
         metrics = {"turn_end_seen": time.perf_counter(), "speech_end": self.clock.wall_time(ev.speech_end),
                    "via": ev.via}
         self.warm_task = asyncio.create_task(self.tts.warm_up())  # runs while Claude thinks
         if self._agent_active():
             await self._interrupt()
+        if self.result_task is not None:  # founder added something after the goodbye started: redo the result
+            self.result_task.cancel()
+            self.result_task = None
+        if self.resume_task is not None:
+            self.resume_task.cancel()
+            self.resume_task = None
         self.turn_no += 1
-        self.messages.append({"role": "user", "content": ev.text})
+        self._add_message("user", ev.text)
         await self._send({"type": "user_final", "text": ev.text, "turn": self.turn_no})
         log.info("founder: %s", ev.text)
         self.reply_task = asyncio.create_task(self._reply(metrics))
 
-    # ---------- reply: brain -> mouth ----------
+    def _add_message(self, role: str, text: str):
+        self.messages.append({"role": role, "content": text})
+        self.transcript.append({"role": "agent" if role == "assistant" else "founder", "text": text, "at": _now()})
+
+    # ---------- reply: brain -> mouth (fast path) ----------
     async def _reply(self, metrics: dict):
+        self.reply_audio_started = False
+        self.reply_metrics = metrics
         await self._status("thinking")
-        sentences = stream_sentences(self.claude, self.s, system_prompt(self.s), list(self.messages), metrics)
+        closing = self.interview.should_close(self.turn_no)
+        if closing and self.result_task is None:
+            # Goodbye takes ~10 s to speak; the result (~7 s) is built in parallel, so nobody waits at the end.
+            self.result_task = asyncio.create_task(
+                save_result(self.claude, self.s, self.interview, list(self.messages)))
+        prompt = system_prompt(self.s, self.interview.briefing(self.turn_no))
+        sentences = stream_sentences(self.claude, self.s, prompt, list(self.messages), metrics)
         await self._speak(sentences, metrics)
+        if closing and self.finish_task is None:  # goodbye was spoken completely (not interrupted)
+            self.finish_task = asyncio.create_task(self._finish_call())
 
     async def _speak(self, sentences, metrics: dict | None = None):
         """Speaks sentences as they arrive. A queue lets Claude write sentence 2 while sentence 1 is spoken."""
@@ -197,7 +267,8 @@ class CallSession:
         finally:
             producer.cancel()
             if spoken:  # keep what was actually said in the history, also when interrupted
-                self.messages.append({"role": "assistant", "content": " ".join(spoken)})
+                self._add_message("assistant", " ".join(spoken))
+                self._schedule_analysis()
 
     async def _say(self, sentence: str, metrics: dict | None, previous: str = ""):
         """One sentence: TTS -> tempo -> browser. `metrics` is only passed for the first sentence of a turn."""
@@ -232,10 +303,84 @@ class CallSession:
             "warm_ready": bool(self.warm_task and self.warm_task.done()),
             "turn_end_via": m.get("via", ""),
         }
-        log.info("latency turn %d: total %.2fs (pause %.2f, claude %.2f [first token %.2f], voice %.2f, warm %s)",
-                 self.turn_no, report["total"], report["endpointing"], report["llm"], report["llm_first_token"],
-                 report["tts"], report["warm_ready"])
+        self.latencies.append({k: v for k, v in report.items() if k != "type"})
+        log.info("latency turn %d: total %.2fs (pause %.2f via %s, claude %.2f [first token %.2f], voice %.2f, "
+                 "warm %s)", self.turn_no, report["total"], report["endpointing"], report["turn_end_via"],
+                 report["llm"], report["llm_first_token"], report["tts"], report["warm_ready"])
         await self._send(report)
+
+    # ---------- slow path: background analyst ----------
+    def _schedule_analysis(self):
+        """Runs the analyst after every agent reply. If it is still busy, it runs once more afterwards."""
+        if self.analysis_task is not None and not self.analysis_task.done():
+            self.analysis_dirty = True
+            return
+        self.analysis_task = asyncio.create_task(self._run_analysis())
+
+    async def _run_analysis(self):
+        while True:
+            self.analysis_dirty = False
+            snapshot = list(self.messages)
+            agent_turns = sum(1 for m in snapshot if m["role"] == "assistant")
+            try:
+                update = await analyze(self.claude, self.s, self.interview, snapshot)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("analysis failed")
+                update = None
+            if update:
+                self.interview.apply(update, agent_turns)
+                await self._send({"type": "state", **self.interview.snapshot()})
+                log.info("state: %s", ", ".join(f"{t['id']}={t['status']}/{t['asked']}"
+                                                for t in self.interview.snapshot()["topics"]))
+                if self.interview.finished and self.finish_task is None:
+                    self.finish_task = asyncio.create_task(self._finish_call())
+            if not self.analysis_dirty:
+                return
+
+    # ---------- end of the call ----------
+    async def _finish_call(self):
+        """The agent said goodbye: store the result, let the goodbye finish playing, then hang up."""
+        await self._stop_listening()
+        await self._finalize("completed")
+        for _ in range(150):  # max 30 s
+            if not self._agent_active():
+                break
+            await asyncio.sleep(0.2)
+        await self._send({"type": "ended"})
+        with contextlib.suppress(Exception):
+            await self.ws.close()
+
+    async def _finalize(self, reason: str):
+        """Exactly once per call: get the structured result (tool call), store the call, show the result."""
+        if self.final_task is None:
+            self.final_task = asyncio.create_task(self._do_finalize(reason))
+        await self.final_task
+
+    async def _do_finalize(self, reason: str):
+        await self._status("saving")
+        result = None
+        if self.turn_no > 0:
+            task = self.result_task or asyncio.create_task(
+                save_result(self.claude, self.s, self.interview, list(self.messages)))
+            try:
+                result = await asyncio.wait_for(task, timeout=30)
+            except Exception:
+                log.exception("save_result failed")
+        record = {
+            "started_at": self.started_at,
+            "ended_at": _now(),
+            "end_reason": reason,
+            "settings": asdict(self.s),
+            "transcript": self.transcript,
+            "interview": self.interview.snapshot(),
+            "result": result,
+            "latencies": self.latencies,
+        }
+        path = save_call(record)
+        log.info("call stored: %s", path.name)
+        await self._send({"type": "result", "result": result, **self.interview.snapshot()})
 
     # ---------- interruptions ----------
     def _replying(self) -> bool:
@@ -243,6 +388,27 @@ class CallSession:
 
     def _agent_active(self) -> bool:
         return self._replying() or self.browser_playing
+
+    async def _drop_prepared_reply(self, resume: bool = False):
+        """The founder kept talking after a short pause, before any of our audio was played:
+        silently discard the prepared answer; the next turn end answers everything at once."""
+        metrics = self.reply_metrics
+        self.reply_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await self.reply_task
+        await self._status("listening")
+        log.info("prepared answer dropped - founder kept talking")
+        if resume and metrics is not None:
+            self.resume_task = asyncio.create_task(self._resume_if_silent(metrics))
+
+    async def _resume_if_silent(self, metrics: dict):
+        """Voice activity alone can be noise. If no words follow, answer after all - the call must never stall."""
+        await asyncio.sleep(RESUME_AFTER_S)
+        if self._replying() or self.final_task is not None:
+            return
+        log.info("no words followed the voice activity - answering after all")
+        fresh = {k: metrics[k] for k in ("turn_end_seen", "speech_end", "via")}  # honest latency incl. the wait
+        self.reply_task = asyncio.create_task(self._reply(fresh))
 
     async def _interrupt(self):
         """Barge-in: the founder talks while the agent speaks -> stop speaking immediately."""
@@ -268,7 +434,7 @@ class CallSession:
 
     async def _send_audio(self, pcm: bytes):
         self.browser_playing = True
+        self.reply_audio_started = True
         async with self.send_lock:
             with contextlib.suppress(Exception):
                 await self.ws.send_bytes(pcm)
-

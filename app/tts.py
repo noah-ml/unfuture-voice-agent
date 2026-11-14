@@ -1,8 +1,12 @@
 """The mouth: text-to-speech providers behind one interface + WSOLA tempo (D4, D10).
 
-Every provider streams 16-bit mono PCM at TTS_SAMPLE_RATE, so the rest of the app doesn't care
-which provider is active.
+Every provider streams 16-bit mono PCM at TTS_SAMPLE_RATE and offers the same three things:
+  stream(text, previous)  -> audio pieces as they arrive
+  warm_up()               -> open a fresh connection while Claude is thinking
+  stretch                 -> how much the session still has to speed up the audio itself (1.0 = nothing)
+so the rest of the app doesn't care which provider is active.
 """
+import logging
 from urllib.parse import urlencode
 
 import aiohttp
@@ -10,7 +14,18 @@ import numpy as np
 from audiotsm import wsola
 from audiotsm.io.array import ArrayReader, ArrayWriter
 
-from .config import DEEPGRAM_API_KEY, TTS_SAMPLE_RATE, Settings
+from .config import DEEPGRAM_API_KEY, ELEVENLABS_API_KEY, TTS_SAMPLE_RATE, Settings
+
+log = logging.getLogger("tts")
+
+
+async def _touch(http: aiohttp.ClientSession, url: str, headers: dict):
+    """Free request that only opens a connection; the next real request reuses it."""
+    try:
+        async with http.get(url, headers=headers) as r:
+            await r.read()
+    except aiohttp.ClientError:
+        pass
 
 
 class DeepgramTTS:
@@ -19,20 +34,15 @@ class DeepgramTTS:
     def __init__(self, http: aiohttp.ClientSession, settings: Settings):
         self.http = http
         self.settings = settings
+        self.stretch = settings.tts_speed  # German Aura-2 voices have no speed parameter -> WSOLA
 
     async def warm_up(self):
-        """Deepgram closes idle connections after ~2 s; a new one costs ~0.35 s (TLS handshake).
-        A free request while Claude is thinking opens a fresh connection that the TTS request then reuses."""
-        try:
-            async with self.http.get("https://api.deepgram.com/v1/projects",
-                                     headers={"Authorization": f"Token {DEEPGRAM_API_KEY}"}) as r:
-                await r.read()
-        except aiohttp.ClientError:
-            pass
+        """Deepgram closes idle connections after ~2 s; a new one costs ~0.35 s (TLS handshake)."""
+        await _touch(self.http, "https://api.deepgram.com/v1/projects",
+                     {"Authorization": f"Token {DEEPGRAM_API_KEY}"})
 
-    async def stream(self, text: str):
-        """Yields audio pieces as soon as Deepgram sends them."""
-        params = {"model": self.settings.tts_voice, "encoding": "linear16",
+    async def stream(self, text: str, previous: str = ""):
+        params = {"model": self.settings.deepgram_voice, "encoding": "linear16",
                   "sample_rate": TTS_SAMPLE_RATE, "container": "none"}
         async with self.http.post(f"{self.URL}?{urlencode(params)}",
                                   headers={"Authorization": f"Token {DEEPGRAM_API_KEY}"},
@@ -43,10 +53,46 @@ class DeepgramTTS:
                 yield chunk
 
 
+class ElevenLabsTTS:
+    BASE = "https://api.elevenlabs.io"
+
+    def __init__(self, http: aiohttp.ClientSession, settings: Settings):
+        self.http = http
+        self.settings = settings
+        self.stretch = 1.0  # ElevenLabs applies the speed itself (voice_settings.speed)
+
+    def body(self, text: str, previous: str = "") -> dict:
+        body = {
+            "text": text,
+            "model_id": self.settings.elevenlabs_model,
+            "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "speed": self.settings.tts_speed},
+        }
+        if self.settings.elevenlabs_model != "eleven_multilingual_v2":  # that model rejects language_code
+            body["language_code"] = self.settings.language
+        if previous:
+            body["previous_text"] = previous  # keeps intonation consistent across sentence-by-sentence requests
+        return body
+
+    async def warm_up(self):
+        await _touch(self.http, f"{self.BASE}/v1/models", {"xi-api-key": ELEVENLABS_API_KEY})
+
+    async def stream(self, text: str, previous: str = ""):
+        url = (f"{self.BASE}/v1/text-to-speech/{self.settings.elevenlabs_voice}/stream"
+               f"?output_format=pcm_{TTS_SAMPLE_RATE}")
+        async with self.http.post(url, headers={"xi-api-key": ELEVENLABS_API_KEY},
+                                  json=self.body(text, previous)) as r:
+            if r.status != 200:
+                raise RuntimeError(f"ElevenLabs TTS HTTP {r.status}: {(await r.text())[:200]}")
+            async for chunk in r.content.iter_any():
+                yield chunk
+
+
 def make_tts(http: aiohttp.ClientSession, settings: Settings):
-    if settings.tts_provider == "deepgram":
-        return DeepgramTTS(http, settings)
-    raise ValueError(f"Unknown TTS provider: {settings.tts_provider}")  # ElevenLabs follows in Phase 4
+    if settings.tts_provider == "elevenlabs":
+        if ELEVENLABS_API_KEY and settings.elevenlabs_voice:
+            return ElevenLabsTTS(http, settings)
+        log.warning("ElevenLabs key or voice missing - falling back to Deepgram")
+    return DeepgramTTS(http, settings)
 
 
 class TempoStretcher:

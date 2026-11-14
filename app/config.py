@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 DEEPGRAM_API_KEY = os.environ.get("DEEPGRAM_API_KEY", "")
+ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
 
 # Audio formats on the two legs of the pipeline
 MIC_SAMPLE_RATE = 16000   # browser -> server -> Deepgram STT (16-bit mono PCM)
@@ -23,8 +24,10 @@ class Settings:
     agent_name: str = "Mila"
     language: str = "de"                    # STT language + prompt language
     llm_model: str = "claude-haiku-5-5"     # D8: fastest first sentence
-    tts_provider: str = "deepgram"
-    tts_voice: str = "aura-2-elara-de"      # D9: listening test winner
-    tts_tempo: float = 1.16                 # D10: WSOLA speed-up, pitch unchanged
+    tts_provider: str = "elevenlabs"        # falls back to Deepgram if key or voice is missing
+    tts_speed: float = 1.16                 # ElevenLabs: native speed; Deepgram: WSOLA (D10)
+    deepgram_voice: str = "aura-2-elara-de"     # D9: listening test winner
+    elevenlabs_voice: str = ""                  # voice_id, set after the ElevenLabs listening test
+    elevenlabs_model: str = "eleven_flash_v2_5"  # real-time model, German, half price per character
     endpointing_ms: int = 300               # silence that ends a founder's turn (unfinished sentences wait longer)
     utterance_end_ms: int = 1000            # backup end-of-turn signal (word-timing based)

@@ -22,6 +22,15 @@ Alles läuft im Streaming; der erste Satz wird gesprochen, während Claude den R
 4. Im Browser (Chrome) `http://127.0.0.1:8000` öffnen → „Gespräch starten“ → Mikrofon erlauben.
    Kopfhörer verhindern, dass der Agent sich selbst hört.
 
+### Auf dem Mac
+
+Ordner kopieren, dann im Terminal:
+```
+cd ~/Desktop/unfuture_voice_agent
+bash setup-mac.sh     # einmalig: Python-Umgebung, Pakete, Keys, Tests
+bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctrl+C)
+```
+
 ## Tests
 
 ```

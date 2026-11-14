@@ -189,7 +189,7 @@ class CallSession:
                 if isinstance(item, Exception):
                     await self._send({"type": "error", "text": "Antwort konnte nicht erzeugt werden."})
                     continue
-                await self._say(item, metrics if not spoken else None)
+                await self._say(item, metrics if not spoken else None, spoken[-1] if spoken else "")
                 spoken.append(item)
             await self._send({"type": "agent_done", "turn": self.turn_no})
             if not self.browser_playing:
@@ -199,12 +199,12 @@ class CallSession:
             if spoken:  # keep what was actually said in the history, also when interrupted
                 self.messages.append({"role": "assistant", "content": " ".join(spoken)})
 
-    async def _say(self, sentence: str, metrics: dict | None):
+    async def _say(self, sentence: str, metrics: dict | None, previous: str = ""):
         """One sentence: TTS -> tempo -> browser. `metrics` is only passed for the first sentence of a turn."""
         tts_start = time.perf_counter()
-        stretcher = TempoStretcher(self.s.tts_tempo)
+        stretcher = TempoStretcher(self.tts.stretch)
         started = False
-        async for chunk in self.tts.stream(sentence):
+        async for chunk in self.tts.stream(sentence, previous):
             pcm = stretcher.feed(chunk)
             if not pcm:
                 continue

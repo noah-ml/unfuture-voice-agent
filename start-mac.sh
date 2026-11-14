@@ -5,10 +5,18 @@ URL="http://127.0.0.1:8000"
 
 open_browser() { open -a "Google Chrome" "$URL" 2>/dev/null || open "$URL"; }
 
-if lsof -ti tcp:8000 >/dev/null 2>&1; then
-  echo "Port 8000 ist schon belegt - der Agent läuft vermutlich bereits. Öffne nur den Browser."
-  open_browser
-  exit 0
+# An older server of this project still running would keep serving the OLD code -> stop it first.
+PID=$(lsof -ti tcp:8000 -sTCP:LISTEN 2>/dev/null | head -n 1)
+if [ -n "$PID" ]; then
+  if ps -p "$PID" -o command= | grep -q "app.main:app"; then
+    echo "Eine ältere Instanz des Agenten läuft noch (PID $PID) - wird beendet und neu gestartet."
+    kill "$PID"
+    sleep 1
+  else
+    echo "Port 8000 ist von einem anderen Programm belegt:"
+    ps -p "$PID" -o command=
+    exit 1
+  fi
 fi
 
 ( sleep 2; open_browser ) &

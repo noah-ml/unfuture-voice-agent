@@ -9,6 +9,7 @@ const TOPIC_STATUS = { open: "offen", vague: "vage", clear: "geklärt" };
 const DEFAULT_TOPICS = ["Team", "Produkt & Stand", "Traktion", "Markt & Wettbewerb", "Finanzierungsbedarf", "Geplante Runde"]
   .map((title) => ({ title, status: "open", notes: "", asked: 0, closed: false }));
 const TTS_SAMPLE_RATE = 24000;
+const PAGE_VERSION = document.body.dataset.version;  // code version this page was delivered with
 
 const call = {
   ws: null, ctx: null, stream: null, mic: null, running: false, stopTimer: null,
@@ -26,7 +27,7 @@ async function startCall() {
   hideError();
   try {
     call.ctx = new AudioContext();  // must be created inside a click (browser autoplay rules)
-    await call.ctx.audioWorklet.addModule("/static/mic-worklet.js");
+    await call.ctx.audioWorklet.addModule(`/static/mic-worklet.js?v=${PAGE_VERSION}`);
     call.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
@@ -97,6 +98,14 @@ function cleanup() {
 // ---------- server events ----------
 function onEvent(ev) {
   switch (ev.type) {
+    case "hello":
+      // An old browser tab talking to a newer server would show old behaviour: reload instead.
+      if (ev.version !== PAGE_VERSION) {
+        showError("Es gibt eine neue Version – die Seite wird neu geladen …");
+        cleanup();
+        setTimeout(() => location.reload(), 1000);
+      }
+      break;
     case "status": setStatus(ev.state); break;
     case "user_interim": showUser(ev.text, true); break;
     case "user_final": showUser(ev.text, false); call.agentMsg = null; break;

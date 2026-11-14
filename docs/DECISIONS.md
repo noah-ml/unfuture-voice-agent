@@ -213,3 +213,16 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   fragte nach, der Gründer korrigierte.
 - **Lösung:** `smart_format` aus, `punctuate` an (Satzzeichen braucht die Turn-Erkennung). Zahlen kommen als Wörter –
   Claude liest „achthunderttausend“ problemlos und schreibt in Notizen „800'000 CHF“.
+
+## D22 – Versionsprüfung, Wächter und Test im echten Browser · umgesetzt (14.11.2026)
+- **Anlass:** Test auf dem Mac: keine Checkliste, Stopp ohne Wirkung, Unterbrechungen. Im echten Browser (Chrome mit
+  Fake-Mikrofon, `scripts/browser_test.py`) funktionierte dieselbe Version: Checkliste aktualisiert sich, Stopp zeigt nach
+  7 s die Ergebnis-Karte. Wahrscheinliche Ursache: alter Browser-Tab oder alter Server mit altem Code.
+- **Versionsprüfung:** Der Server berechnet einen Fingerabdruck des Codes (`APP_VERSION`). Die Seite trägt ihn mit;
+  beim Verbinden vergleicht `app.js` beide und lädt sich bei Abweichung selbst neu. Die Version steht unten auf der Seite.
+- **start-mac.sh:** Läuft noch ein alter Server dieses Projekts, wird er beendet und neu gestartet.
+- **Wächter (ersetzt die Einzel-Lösung aus D19):** Hat der Gründer zuletzt gesprochen, antwortet niemand und ist es
+  2 s still, antwortet die Agentin; liegen Wörter ohne Turn-Ende vor, schließt er den Turn. Garantiert: das Gespräch
+  bleibt nie hängen – egal welches Signal fehlt. 5 Tests.
+- **Test im echten Browser:** Chrome headless mit WAV-Datei als Mikrofon, gesteuert über das DevTools-Protokoll,
+  Screenshots. Prüft das, was der Python-Test nicht sieht: Seite, Mikrofon-Worklet, Wiedergabe, Checkliste, Stopp-Knopf.

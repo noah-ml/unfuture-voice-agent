@@ -8,17 +8,19 @@ from contextlib import asynccontextmanager
 import aiohttp
 from anthropic import AsyncAnthropic
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import ROOT, Settings
+from .config import APP_VERSION, ROOT, Settings
 from .session import CallSession
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)-5s %(message)s", datefmt="%H:%M:%S")
+log = logging.getLogger("app")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    log.info("voice agent version %s", APP_VERSION)
     # One HTTP client and one Claude client for the whole server: connections get reused (faster).
     app.state.http = aiohttp.ClientSession()
     app.state.claude = AsyncAnthropic()
@@ -40,7 +42,9 @@ async def no_cache(request: Request, call_next):
 
 @app.get("/")
 async def index():
-    return FileResponse(ROOT / "static" / "index.html")
+    # The page carries the code version; app.js compares it with the server's and reloads if outdated.
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(html.replace("__VERSION__", APP_VERSION))
 
 
 @app.websocket("/ws")

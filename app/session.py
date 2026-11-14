@@ -18,7 +18,7 @@ from anthropic import AsyncAnthropic
 from fastapi import WebSocket
 
 from .analyst import analyze, save_result
-from .config import MIC_SAMPLE_RATE, Settings
+from .config import APP_VERSION, MIC_SAMPLE_RATE, Settings
 from .interview import Interview
 from .llm import stream_sentences
 from .prompts import CALL_STARTED, greeting, system_prompt
@@ -28,8 +28,8 @@ from .tts import TempoStretcher, make_tts
 
 log = logging.getLogger("call")
 
-BARGE_IN_WORDS = 2      # founder must say at least this many words to interrupt the agent while it speaks
-RESUME_AFTER_S = 1.5    # voice activity but no words (noise, a breath): answer anyway after this wait
+BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
+WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
 
 
 def _now() -> str:
@@ -93,13 +93,15 @@ class CallSession:
         self.browser_playing = False
         self.reply_audio_started = False   # has the founder already heard anything of the current reply?
         self.reply_metrics: dict | None = None   # timing of the current reply (None for the greeting)
-        self.resume_task: asyncio.Task | None = None
+        self.last_activity = time.perf_counter() # last sign that the founder is speaking
+        self.watchdog_task: asyncio.Task | None = None
         self.turn_no = 0
         self.state = ""
 
     # ---------- lifecycle ----------
     async def run(self):
         await self.ws.accept()
+        await self._send({"type": "hello", "version": APP_VERSION})  # outdated page -> it reloads itself
         try:
             if not await self._wait_for_start():
                 return
@@ -108,13 +110,14 @@ class CallSession:
             prewarm = asyncio.create_task(self._prewarm_claude())  # noqa: F841 - runs in the background
             await self._send({"type": "state", **self.interview.snapshot()})
             self.reply_task = asyncio.create_task(self._speak(_fixed([greeting(self.s)])))
+            self.watchdog_task = asyncio.create_task(self._watchdog())
             await self._browser_loop()
         except Exception:
             log.exception("call failed")
             with contextlib.suppress(Exception):
                 await self._send({"type": "error", "text": "Interner Fehler – bitte Gespräch neu starten."})
         finally:
-            for task in (self.reply_task, self.analysis_task, self.resume_task):
+            for task in (self.reply_task, self.analysis_task, self.watchdog_task):
                 if task:
                     task.cancel()
             await self._stop_listening()
@@ -166,15 +169,15 @@ class CallSession:
             async for msg in self.stt.messages():
                 for ev in self.turns.feed(msg):
                     if ev.kind == "speech_started":
+                        self.last_activity = time.perf_counter()
                         # founder speaks again before we made a sound -> discard the prepared answer
                         if self._replying() and not self.reply_audio_started and self.reply_metrics is not None:
-                            await self._drop_prepared_reply(resume=True)
+                            await self._drop_prepared_reply()
                     elif ev.kind == "interim":
                         await self._send({"type": "user_interim", "text": ev.text})
                         words = len(ev.text.split())
-                        if words and self.resume_task is not None:  # real words: the turn continues
-                            self.resume_task.cancel()
-                            self.resume_task = None
+                        if words:
+                            self.last_activity = time.perf_counter()
                         if self._replying() and not self.reply_audio_started and words >= 1:
                             await self._drop_prepared_reply()
                         elif self._agent_active() and words >= BARGE_IN_WORDS:
@@ -204,9 +207,7 @@ class CallSession:
         if self.result_task is not None:  # founder added something after the goodbye started: redo the result
             self.result_task.cancel()
             self.result_task = None
-        if self.resume_task is not None:
-            self.resume_task.cancel()
-            self.resume_task = None
+        self.last_activity = time.perf_counter()
         self.turn_no += 1
         self._add_message("user", ev.text)
         await self._send({"type": "user_final", "text": ev.text, "turn": self.turn_no})
@@ -389,26 +390,42 @@ class CallSession:
     def _agent_active(self) -> bool:
         return self._replying() or self.browser_playing
 
-    async def _drop_prepared_reply(self, resume: bool = False):
+    async def _drop_prepared_reply(self):
         """The founder kept talking after a short pause, before any of our audio was played:
-        silently discard the prepared answer; the next turn end answers everything at once."""
-        metrics = self.reply_metrics
+        silently discard the prepared answer; the next turn end answers everything at once.
+        If it was only noise and no turn end follows, the watchdog answers."""
         self.reply_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await self.reply_task
         await self._status("listening")
         log.info("prepared answer dropped - founder kept talking")
-        if resume and metrics is not None:
-            self.resume_task = asyncio.create_task(self._resume_if_silent(metrics))
 
-    async def _resume_if_silent(self, metrics: dict):
-        """Voice activity alone can be noise. If no words follow, answer after all - the call must never stall."""
-        await asyncio.sleep(RESUME_AFTER_S)
-        if self._replying() or self.final_task is not None:
-            return
-        log.info("no words followed the voice activity - answering after all")
-        fresh = {k: metrics[k] for k in ("turn_end_seen", "speech_end", "via")}  # honest latency incl. the wait
-        self.reply_task = asyncio.create_task(self._reply(fresh))
+    # ---------- watchdog: the call must never stall ----------
+    def _watchdog_action(self, now: float) -> str | None:
+        """What to do when it is quiet. Pure decision, so it can be tested."""
+        if self.final_task is not None or self._replying() or self.browser_playing:
+            return None
+        if now - self.last_activity < WATCHDOG_SILENCE_S:
+            return None
+        if self.turns.parts:                     # words collected, but Deepgram never closed the turn
+            return "close_turn"
+        if self.turn_no > 0 and self.messages[-1]["role"] == "user":  # founder spoke last, no answer yet
+            return "reply"
+        return None
+
+    async def _watchdog(self):
+        while True:
+            await asyncio.sleep(0.5)
+            now = time.perf_counter()
+            action = self._watchdog_action(now)
+            if action == "close_turn":
+                log.info("watchdog: no end-of-turn signal - closing the turn")
+                for ev in self.turns.force_close():
+                    await self._on_turn_end(ev)
+            elif action == "reply":
+                log.info("watchdog: founder is waiting for an answer - replying")
+                self.reply_task = asyncio.create_task(
+                    self._reply({"turn_end_seen": now, "speech_end": self.last_activity, "via": "watchdog"}))
 
     async def _interrupt(self):
         """Barge-in: the founder talks while the agent speaks -> stop speaking immediately."""

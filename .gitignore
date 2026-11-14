@@ -10,3 +10,6 @@ __pycache__/
 # runtime data (SQLite DB, benchmark results)
 data/
 scripts/results/
+
+# private interview prep (not part of the deliverable)
+docs/private/

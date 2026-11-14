@@ -25,3 +25,5 @@ def test_elevenlabs_request_body():
     assert body["previous_text"] == "Spannend."
     multi = tts.ElevenLabsTTS(None, Settings(elevenlabs_model="eleven_multilingual_v2")).body("Hallo")
     assert "language_code" not in multi and "previous_text" not in multi
+    v4 = tts.ElevenLabsTTS(None, Settings(elevenlabs_model="eleven_v4_turbo")).body("Hallo")
+    assert "speed" not in v4["voice_settings"]

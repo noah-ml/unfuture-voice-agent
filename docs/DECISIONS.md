@@ -120,6 +120,25 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **Kompromiss:** Unfertige Sätze kosten ~0,4 s mehr Wartezeit; Echo über Lautsprecher kann ein falsches
   Unterbrechen auslösen → Browser-Echo-Unterdrückung an, Demo mit Kopfhörern.
 
+## D14 – Stimme gewechselt: ElevenLabs „Bella“ mit eleven_v4_turbo · entschieden (14.11.2026)
+- **Anlass:** Test auf dem Mac – Tempo gut, aber Elara klang zu wenig natürlich.
+- **Hürde:** ElevenLabs-Gratisplan erlaubt Bibliotheks-Stimmen (native deutsche Stimmen) nicht per API
+  (`HTTP 402: Free users cannot use library voices via the API`). Die Standard-Stimmen funktionieren gratis;
+  sie sind englische Muttersprachler, die Modelle sprechen damit aber Deutsch.
+- **Hörtest:** 5 Standard-Stimmen × 2 Modelle (`scripts/elevenlabs_voices.py`). Gewählt: Bella mit v4 Turbo.
+
+  | Modell | erstes Audio (Median) | Bemerkung |
+  |---|---|---|
+  | eleven_flash_v2_5 | 0,17 s | schnellstes, halber Preis, `speed` wirkt |
+  | eleven_v4_turbo | 0,21 s | ausdrucksstärker; ignoriert `speed` (getestet: gleiche Länge bei 1,0 und 1,16) |
+- **Im Gespräch gemessen** (E2E, 4 Antworten): **1,68 / 1,76 / 1,76 / 1,77 s** – alle unter 2 s;
+  Stimme bis erstes Audio 0,12–0,18 s (Elara: ~0,27 s).
+- **Architektur:** Gemeinsame Schnittstelle (`stream`, `warm_up`, `stretch`) → Anbieterwechsel = eine Einstellung.
+  Fehlt Key oder Stimme, fällt die App automatisch auf Deepgram Elara zurück (= Fallback für die Demo).
+  `previous_text` gibt ElevenLabs den vorigen Satz mit → gleichmäßigere Betonung über Satzgrenzen.
+- **Kompromiss:** Leichter englischer Akzent möglich; Gratisplan hat ein Monatskontingent und ist nur für
+  private Nutzung; native deutsche Stimme bräuchte den Starter-Plan (~5–6 $/Monat).
+
 ## D13 – Testen ohne Mikrofon · entschieden (Phase 1)
 - **Unit-Tests** (`pytest`, 16 Tests) für die reine Logik: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr.
 - **End-to-End-Test** (`scripts/e2e_call.py`): synthetischer Gründer über den echten WebSocket – prüft die ganze

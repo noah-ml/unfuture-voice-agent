@@ -83,7 +83,12 @@ class ElevenLabsTTS:
         async with self.http.post(url, headers={"xi-api-key": ELEVENLABS_API_KEY},
                                   json=self.body(text, previous)) as r:
             if r.status != 200:
-                raise RuntimeError(f"ElevenLabs TTS HTTP {r.status}: {(await r.text())[:200]}")
+                detail = (await r.text())[:200]
+                try:
+                    detail = (await r.json())["detail"]["message"]   # e.g. "Invalid API key"
+                except Exception:  # noqa: BLE001 - keep the raw text if it is not the usual JSON
+                    pass
+                raise RuntimeError(f"ElevenLabs HTTP {r.status}: {detail}")
             async for chunk in r.content.iter_any():
                 yield chunk
 

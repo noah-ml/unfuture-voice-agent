@@ -24,7 +24,7 @@ from .llm import stream_sentences
 from .prompts import CALL_STARTED, greeting, system_prompt
 from .storage import save_call
 from .stt import DeepgramSTT, TurnAssembler, TurnEvent
-from .tts import TempoStretcher, make_tts
+from .tts import DeepgramTTS, TempoStretcher, make_tts
 
 log = logging.getLogger("call")
 
@@ -261,7 +261,7 @@ class CallSession:
                 if isinstance(item, Exception):
                     await self._send({"type": "error", "text": "Antwort konnte nicht erzeugt werden."})
                     continue
-                await self._say(item, metrics if not spoken else None, spoken[-1] if spoken else "")
+                await self._say_safely(item, metrics if not spoken else None, spoken[-1] if spoken else "")
                 spoken.append(item)
             await self._send({"type": "agent_done", "turn": self.turn_no})
             if not self.browser_playing:
@@ -271,6 +271,32 @@ class CallSession:
             if spoken:  # keep what was actually said in the history, also when interrupted
                 self._add_message("assistant", " ".join(spoken))
                 self._schedule_analysis()
+
+    async def _say_safely(self, sentence: str, metrics: dict | None, previous: str = ""):
+        """If the voice provider fails (wrong key, quota, outage), switch to the fallback voice and go on.
+        Without this, one failed request would silently end the answer and the page would hang."""
+        try:
+            await self._say(sentence, metrics, previous)
+            return
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.error("voice failed: %s", e)
+            if isinstance(self.tts, DeepgramTTS):   # the fallback itself failed: tell the user, keep the call alive
+                await self._send({"type": "error", "text": f"Sprachausgabe fehlgeschlagen: {str(e)[:120]}"})
+                return
+            reason = str(e)[:120]
+        self.tts = DeepgramTTS(self.http, self.s)
+        self.tts.label += " (Ersatz – ElevenLabs-Fehler)"
+        await self._send({"type": "voice", "voice": self.tts.label})
+        await self._send({"type": "error", "text": f"ElevenLabs nicht verfügbar ({reason}) – Ersatzstimme spricht weiter."})
+        try:
+            await self._say(sentence, metrics, previous)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.error("fallback voice failed too: %s", e)
+            await self._send({"type": "error", "text": f"Sprachausgabe fehlgeschlagen: {str(e)[:120]}"})
 
     async def _say(self, sentence: str, metrics: dict | None, previous: str = ""):
         """One sentence: TTS -> tempo -> browser. `metrics` is only passed for the first sentence of a turn."""

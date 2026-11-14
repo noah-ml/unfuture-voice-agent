@@ -242,3 +242,15 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **Lehre:** Simulierte Tests sind sauberer als die Wirklichkeit. Das Server-Log mit Latenz pro Schritt und „via“ hat
   die Ursache in Minuten gezeigt.
 - **Kompromiss:** Unvollständige Sätze kosten bis zu 3 s Wartezeit – bewusst, weil dort fast immer noch etwas kommt.
+
+## D24 – Stimmen-Ausfall: automatisch auf die Ersatzstimme umschalten · umgesetzt (14.11.2026)
+- **Befund (Mac):** Nach dem Eintragen des ElevenLabs-Keys blieb die Seite bei „Verbinde …“ stehen. Ursache: Schlägt
+  die Stimmen-Anfrage fehl (falscher Key, Kontingent leer, Ausfall), brach die Antwort mit einer Exception ab, die
+  niemand auffing – keine Begrüßung, kein Status, die Seite wartete ewig.
+- **Lösung:** `_say_safely()`: Fehlt die Stimme, schaltet das Gespräch auf Deepgram Elara um, wiederholt den Satz und
+  zeigt den Grund an („ElevenLabs HTTP 401: Invalid API key – Ersatzstimme spricht weiter“). Fällt auch die
+  Ersatzstimme aus, erscheint eine Fehlermeldung statt eines stillen Hängers.
+- **Test:** Unit-Test mit einer absichtlich kaputten Stimme + Browser-Test mit absichtlich falschem Key: Gespräch läuft
+  weiter (1,78 s), Hinweis sichtbar.
+- **Lehre:** Jeder externe Dienst kann ausfallen. Ausfall eines Dienstes darf das Gespräch nicht stoppen – das ist der
+  praktische Nutzen der gemeinsamen Schnittstelle aus D4.

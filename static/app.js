@@ -107,6 +107,7 @@ function onEvent(ev) {
       }
       $("#voice").textContent = ev.voice ? ` · Stimme: ${ev.voice}` : "";
       break;
+    case "voice": $("#voice").textContent = ` · Stimme: ${ev.voice}`; break;
     case "status": setStatus(ev.state); break;
     case "user_interim": showUser(ev.text, true); break;
     case "user_final": showUser(ev.text, false); call.agentMsg = null; break;

@@ -116,3 +116,4 @@ body { background: var(--bg); color: var(--ink); font-family: var(--f-body); fon
 .icon-stop { fill: currentColor; stroke: none; }
 .call[data-mode="stop"] .icon-mic, .call:not([data-mode="stop"]) .icon-stop { display: none; }
 .error { font-size: 14px; color: var(--stop); text-align: center; }
+.version { font-size: 11px; color: var(--muted); opacity: 0.7; }

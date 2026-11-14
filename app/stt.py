@@ -55,6 +55,10 @@ class TurnAssembler:
             return self._close(self.last_word_end, "speech_final")
         return [TurnEvent("interim", " ".join(self.parts))] if text else []
 
+    def force_close(self) -> list[TurnEvent]:
+        """Used by the session's watchdog when Deepgram never sent an end-of-turn signal."""
+        return self._close(self.last_word_end, "watchdog")
+
     def _close(self, speech_end: float, via: str) -> list[TurnEvent]:
         if not self.parts:
             return []

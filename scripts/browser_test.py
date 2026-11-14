@@ -1,0 +1,146 @@
+"""Real-browser test: Chrome with a fake microphone (a WAV file) talks to the running server.
+
+Tests what the Python e2e test can't: the actual page (app.js, mic worklet, playback, checklist,
+stop button, result card). Chrome is remote-controlled via the DevTools protocol; screenshots are saved.
+
+Run (server must be running):  .venv\\Scripts\\python scripts\\browser_test.py
+"""
+import asyncio
+import base64
+import json
+import os
+import shutil
+import subprocess
+import time
+import wave
+from pathlib import Path
+
+import aiohttp
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "scripts" / "results" / "browser"
+load_dotenv(ROOT / ".env")
+CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+PORT = 9333
+RATE = 16000
+# (silence before, founder line) - the third answer is deliberately vague
+SCRIPT = [
+    (9, "Hallo! Wir sind Greenloop aus Zürich. Wir bauen eine Software für Kantinen, die mit einer Kamera misst, "
+        "welche Lebensmittel weggeworfen werden."),
+    (14, "Wir sind zu dritt: ich als Informatiker, eine Gastronomin mit zehn Jahren Kantinenerfahrung und ein CTO "
+         "aus der Bilderkennung."),
+    (14, "Wir haben schon ein paar Kunden, das läuft ganz gut."),
+]
+TAIL_SILENCE = 40
+
+
+async def founder_wav(http) -> Path:
+    pcm = bytearray()
+    for silence, text in SCRIPT:
+        pcm += bytes(2 * RATE * silence)
+        url = ("https://api.deepgram.com/v1/speak?model=aura-2-julius-de&encoding=linear16"
+               f"&sample_rate={RATE}&container=none")
+        async with http.post(url, headers={"Authorization": f"Token {os.environ['DEEPGRAM_API_KEY']}"},
+                             json={"text": text}) as r:
+            r.raise_for_status()
+            pcm += await r.read()
+    pcm += bytes(2 * RATE * TAIL_SILENCE)
+    path = OUT / "founder_mic.wav"
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(bytes(pcm))
+    return path
+
+
+class Page:
+    """Minimal DevTools-protocol client: send a command, wait for its answer."""
+
+    def __init__(self, ws):
+        self.ws = ws
+        self.next_id = 0
+
+    async def call(self, method: str, **params):
+        self.next_id += 1
+        my_id = self.next_id
+        await self.ws.send_str(json.dumps({"id": my_id, "method": method, "params": params}))
+        async for msg in self.ws:
+            data = json.loads(msg.data)
+            if data.get("id") == my_id:
+                return data.get("result", {})
+
+    async def js(self, expression: str):
+        r = await self.call("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
+        return r.get("result", {}).get("value")
+
+    async def screenshot(self, name: str):
+        r = await self.call("Page.captureScreenshot", format="png")
+        (OUT / name).write_bytes(base64.b64decode(r["data"]))
+        print(f"   screenshot: {OUT / name}")
+
+
+STATE_JS = """(() => ({
+  status: document.querySelector('#status-text').textContent,
+  button: document.querySelector('#call-label').textContent,
+  topics: [...document.querySelectorAll('.topic')].map(t => t.querySelector('.t').textContent + '=' + t.dataset.status),
+  bubbles: document.querySelectorAll('.msg').length,
+  result: !!document.querySelector('.result'),
+  error: document.querySelector('#error').hidden ? '' : document.querySelector('#error').textContent,
+}))()"""
+
+
+async def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    profile = OUT / "chrome-profile"
+    shutil.rmtree(profile, ignore_errors=True)
+    async with aiohttp.ClientSession() as http:
+        wav = await founder_wav(http)
+        chrome = subprocess.Popen([
+            CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profile}",
+            "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+            f"--use-file-for-fake-audio-capture={wav}%noloop", "--autoplay-policy=no-user-gesture-required",
+            "--window-size=1280,900", "http://127.0.0.1:8000/"])
+        try:
+            for _ in range(40):
+                try:
+                    async with http.get(f"http://127.0.0.1:{PORT}/json/list") as r:
+                        targets = [t for t in await r.json() if t["type"] == "page" and "8000" in t["url"]]
+                    if targets:
+                        break
+                except aiohttp.ClientError:
+                    pass
+                await asyncio.sleep(0.5)
+            async with http.ws_connect(targets[0]["webSocketDebuggerUrl"], max_msg_size=0) as ws:
+                page = Page(ws)
+                while await page.js("document.readyState") != "complete":
+                    await asyncio.sleep(0.3)
+                print("Page version:", await page.js("document.querySelector('.version').textContent"))
+                await page.js("document.querySelector('#call').click()")
+                print("Call started - fake microphone plays the founder")
+                t0 = time.perf_counter()
+                while time.perf_counter() - t0 < 62:
+                    await asyncio.sleep(6)
+                    s = await page.js(STATE_JS)
+                    print(f"   {time.perf_counter() - t0:4.0f}s  {s['status']:<20} bubbles={s['bubbles']}  "
+                          f"{' '.join(s['topics'])}  {s['error']}")
+                await page.screenshot("1_during_call.png")
+                print("Pressing stop ...")
+                await page.js("document.querySelector('#call').click()")
+                t1 = time.perf_counter()
+                while time.perf_counter() - t1 < 40:
+                    await asyncio.sleep(1)
+                    s = await page.js(STATE_JS)
+                    if s["result"] and s["button"].startswith("Neues"):
+                        break
+                print(f"   after {time.perf_counter() - t1:.0f}s: status={s['status']} button='{s['button']}' "
+                      f"result card={s['result']} {s['error']}")
+                await page.js("document.querySelector('.result') && document.querySelector('.result').scrollIntoView()")
+                await page.screenshot("2_after_stop.png")
+        finally:
+            chrome.terminate()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

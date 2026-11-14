@@ -2,6 +2,7 @@
 
 Phase 4 makes the settings editable in the UI; until then these defaults are used.
 """
+import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,20 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
+
+
+def _code_version() -> str:
+    """Short fingerprint of the code: changes whenever a server or browser file changes.
+    The page compares it with the server and reloads itself if it is outdated."""
+    h = hashlib.sha1()
+    for path in sorted([*ROOT.glob("app/*.py"), *ROOT.glob("static/*")]):
+        if path.is_file():
+            h.update(path.name.encode())
+            h.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:8]
+
+
+APP_VERSION = _code_version()
 
 DEEPGRAM_API_KEY = os.environ.get("DEEPGRAM_API_KEY", "")
 ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")

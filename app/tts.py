@@ -62,11 +62,10 @@ class ElevenLabsTTS:
         self.stretch = 1.0  # ElevenLabs applies the speed itself (voice_settings.speed)
 
     def body(self, text: str, previous: str = "") -> dict:
-        body = {
-            "text": text,
-            "model_id": self.settings.elevenlabs_model,
-            "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "speed": self.settings.tts_speed},
-        }
+        voice_settings = {"stability": 0.5, "similarity_boost": 0.75}
+        if not self.settings.elevenlabs_model.startswith("eleven_v4"):  # v4 ignores speed (tested: same length)
+            voice_settings["speed"] = self.settings.tts_speed
+        body = {"text": text, "model_id": self.settings.elevenlabs_model, "voice_settings": voice_settings}
         if self.settings.elevenlabs_model != "eleven_multilingual_v2":  # that model rejects language_code
             body["language_code"] = self.settings.language
         if previous:

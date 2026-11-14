@@ -25,9 +25,9 @@ class Settings:
     language: str = "de"                    # STT language + prompt language
     llm_model: str = "claude-haiku-5-5"     # D8: fastest first sentence
     tts_provider: str = "elevenlabs"        # falls back to Deepgram if key or voice is missing
-    tts_speed: float = 1.16                 # ElevenLabs: native speed; Deepgram: WSOLA (D10)
-    deepgram_voice: str = "aura-2-elara-de"     # D9: listening test winner
-    elevenlabs_voice: str = ""                  # voice_id, set after the ElevenLabs listening test
-    elevenlabs_model: str = "eleven_flash_v2_5"  # real-time model, German, half price per character
+    tts_speed: float = 1.16                 # Deepgram: WSOLA (D10); ElevenLabs Flash: native; v4: not supported
+    deepgram_voice: str = "aura-2-elara-de"     # D9: fallback voice
+    elevenlabs_voice: str = "hpp4J3VqNfWAUOO0d1Us"  # "Bella - Professional, Bright, Warm" (listening test D14)
+    elevenlabs_model: str = "eleven_v4_turbo"       # most expressive real-time model; ~0.2 s to first audio
     endpointing_ms: int = 300               # silence that ends a founder's turn (unfinished sentences wait longer)
     utterance_end_ms: int = 1000            # backup end-of-turn signal (word-timing based)

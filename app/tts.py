@@ -35,6 +35,7 @@ class DeepgramTTS:
         self.http = http
         self.settings = settings
         self.stretch = settings.tts_speed  # German Aura-2 voices have no speed parameter -> WSOLA
+        self.label = f"Deepgram {settings.deepgram_voice}"   # shown in the page footer
 
     async def warm_up(self):
         """Deepgram closes idle connections after ~2 s; a new one costs ~0.35 s (TLS handshake)."""
@@ -60,6 +61,7 @@ class ElevenLabsTTS:
         self.http = http
         self.settings = settings
         self.stretch = 1.0  # ElevenLabs applies the speed itself (voice_settings.speed)
+        self.label = f"ElevenLabs {settings.elevenlabs_model}"
 
     def body(self, text: str, previous: str = "") -> dict:
         voice_settings = {"stability": 0.5, "similarity_boost": 0.75}
@@ -91,6 +93,9 @@ def make_tts(http: aiohttp.ClientSession, settings: Settings):
         if ELEVENLABS_API_KEY and settings.elevenlabs_voice:
             return ElevenLabsTTS(http, settings)
         log.warning("ElevenLabs key or voice missing - falling back to Deepgram")
+        tts = DeepgramTTS(http, settings)
+        tts.label += " (Ersatz – ElevenLabs-Key fehlt in .env)"
+        return tts
     return DeepgramTTS(http, settings)
 
 

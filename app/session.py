@@ -30,6 +30,7 @@ log = logging.getLogger("call")
 
 BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
 WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
+UNFINISHED_SILENCE_S = 3.0  # sentence without . ? ! -> the founder probably thinks; wait this long before answering
 
 
 def _now() -> str:
@@ -101,7 +102,8 @@ class CallSession:
     # ---------- lifecycle ----------
     async def run(self):
         await self.ws.accept()
-        await self._send({"type": "hello", "version": APP_VERSION})  # outdated page -> it reloads itself
+        # outdated page -> it reloads itself; the active voice is shown in the footer
+        await self._send({"type": "hello", "version": APP_VERSION, "voice": self.tts.label})
         try:
             if not await self._wait_for_start():
                 return
@@ -169,10 +171,9 @@ class CallSession:
             async for msg in self.stt.messages():
                 for ev in self.turns.feed(msg):
                     if ev.kind == "speech_started":
+                        # Voice activity only extends the silence timer. It must NOT discard an answer:
+                        # with a real microphone, breathing and room noise trigger it (Mac test: +2 s per turn).
                         self.last_activity = time.perf_counter()
-                        # founder speaks again before we made a sound -> discard the prepared answer
-                        if self._replying() and not self.reply_audio_started and self.reply_metrics is not None:
-                            await self._drop_prepared_reply()
                     elif ev.kind == "interim":
                         await self._send({"type": "user_interim", "text": ev.text})
                         words = len(ev.text.split())
@@ -405,12 +406,11 @@ class CallSession:
         """What to do when it is quiet. Pure decision, so it can be tested."""
         if self.final_task is not None or self._replying() or self.browser_playing:
             return None
-        if now - self.last_activity < WATCHDOG_SILENCE_S:
-            return None
-        if self.turns.parts:                     # words collected, but Deepgram never closed the turn
-            return "close_turn"
-        if self.turn_no > 0 and self.messages[-1]["role"] == "user":  # founder spoke last, no answer yet
-            return "reply"
+        quiet = now - self.last_activity
+        if self.turns.parts:   # words without a closed turn: unfinished sentence (or a missing end signal)
+            return "close_turn" if quiet >= UNFINISHED_SILENCE_S else None
+        if quiet >= WATCHDOG_SILENCE_S and self.turn_no > 0 and self.messages[-1]["role"] == "user":
+            return "reply"     # founder spoke last and got no answer
         return None
 
     async def _watchdog(self):

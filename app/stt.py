@@ -26,8 +26,9 @@ class TurnAssembler:
     UtteranceEnd is the backup signal: sometimes speech_final never comes (e.g. background noise);
     then UtteranceEnd (based on word timings) closes the turn.
 
-    Guard against cutting people off: a pause after an unfinished sentence ("... kommt aus der Gast")
-    is not trusted. Without closing punctuation we wait for UtteranceEnd (~1 s without new words).
+    Guard against cutting people off: a pause after an unfinished sentence ("... bringe Erfahrung in")
+    is not trusted - neither speech_final nor UtteranceEnd closes it. The session's watchdog closes it
+    after a longer silence (3 s), because people often pause to think in the middle of a sentence.
     """
 
     def __init__(self):
@@ -39,6 +40,8 @@ class TurnAssembler:
         if kind == "SpeechStarted":  # voice activity detection: fast (~0.2 s), but no words yet
             return [TurnEvent("speech_started", "", msg.get("timestamp", 0.0))]
         if kind == "UtteranceEnd":
+            if not self.finished_sentence():
+                return []          # unfinished sentence: the watchdog decides after a longer silence
             return self._close(msg.get("last_word_end") or self.last_word_end, "utterance_end")
         if kind != "Results":
             return []
@@ -51,9 +54,12 @@ class TurnAssembler:
             words = alt.get("words") or []
             if words:
                 self.last_word_end = words[-1]["end"]
-        if msg.get("speech_final") and self.parts and self.parts[-1].endswith((".", "?", "!", "…")):
+        if msg.get("speech_final") and self.finished_sentence():
             return self._close(self.last_word_end, "speech_final")
         return [TurnEvent("interim", " ".join(self.parts))] if text else []
+
+    def finished_sentence(self) -> bool:
+        return bool(self.parts) and self.parts[-1].endswith((".", "?", "!", "…"))
 
     def force_close(self) -> list[TurnEvent]:
         """Used by the session's watchdog when Deepgram never sent an end-of-turn signal."""

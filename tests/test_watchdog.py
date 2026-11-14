@@ -1,5 +1,5 @@
 from app.config import Settings
-from app.session import WATCHDOG_SILENCE_S, CallSession
+from app.session import UNFINISHED_SILENCE_S, WATCHDOG_SILENCE_S, CallSession
 
 
 def session() -> CallSession:
@@ -37,6 +37,13 @@ def test_words_without_end_signal_get_closed():
     assert s._watchdog_action(200.0) == "close_turn"
     events = s.turns.force_close()
     assert [(e.kind, e.text, e.via) for e in events] == [("turn_end", "und dann haben wir", "watchdog")]
+
+
+def test_unfinished_sentence_gets_a_longer_thinking_pause():
+    s = session()
+    s.turns.parts = ["und ich bringe Erfahrung in"]
+    assert s._watchdog_action(100.0 + WATCHDOG_SILENCE_S + 0.5) is None     # 2.5 s: still waiting
+    assert s._watchdog_action(100.0 + UNFINISHED_SILENCE_S + 0.1) == "close_turn"
 
 
 def test_nothing_to_do_at_the_very_start():

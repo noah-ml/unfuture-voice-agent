@@ -10,6 +10,13 @@ def test_without_key_or_voice_elevenlabs_falls_back_to_deepgram(monkeypatch):
     assert isinstance(tts.make_tts(None, Settings(elevenlabs_voice="abc")), tts.ElevenLabsTTS)
 
 
+def test_fallback_voice_is_labelled_so_the_page_can_show_it(monkeypatch):
+    monkeypatch.setattr(tts, "ELEVENLABS_API_KEY", "")
+    voice = tts.make_tts(None, Settings(tts_provider="elevenlabs"))
+    assert "ElevenLabs-Key fehlt" in voice.label
+    assert "fehlt" not in tts.make_tts(None, Settings(tts_provider="deepgram")).label
+
+
 def test_speed_is_native_for_elevenlabs_and_wsola_for_deepgram():
     s = Settings(tts_speed=1.16, elevenlabs_voice="abc")
     assert tts.ElevenLabsTTS(None, s).stretch == 1.0

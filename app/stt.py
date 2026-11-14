@@ -10,7 +10,7 @@ from .config import DEEPGRAM_API_KEY, MIC_SAMPLE_RATE, Settings
 
 @dataclass
 class TurnEvent:
-    kind: str                 # "interim" (live text) or "turn_end" (founder finished)
+    kind: str                 # "interim" (live text), "turn_end" (founder finished), "speech_started" (voice again)
     text: str
     speech_end: float = 0.0   # audio time (s since stream start) of the last spoken word
     via: str = ""             # which signal ended the turn: "speech_final" or "utterance_end"
@@ -36,6 +36,8 @@ class TurnAssembler:
 
     def feed(self, msg: dict) -> list[TurnEvent]:
         kind = msg.get("type")
+        if kind == "SpeechStarted":  # voice activity detection: fast (~0.2 s), but no words yet
+            return [TurnEvent("speech_started", "", msg.get("timestamp", 0.0))]
         if kind == "UtteranceEnd":
             return self._close(msg.get("last_word_end") or self.last_word_end, "utterance_end")
         if kind != "Results":
@@ -78,8 +80,9 @@ class DeepgramSTT:
             "sample_rate": MIC_SAMPLE_RATE,
             "channels": 1,
             "interim_results": "true",     # live text while speaking
-            "smart_format": "true",        # numbers, punctuation, formatting
-            "punctuate": "true",
+            # no smart_format: for German it turned "achthunderttausend" into "8000000 0 0";
+            # numbers as words are easy for Claude to read
+            "punctuate": "true",           # . ? ! are needed by the turn guard
             "endpointing": self.settings.endpointing_ms,
             "utterance_end_ms": self.settings.utterance_end_ms,
             "vad_events": "true",

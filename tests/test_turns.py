@@ -48,4 +48,9 @@ def test_nothing_happens_without_words():
     t = TurnAssembler()
     assert t.feed(result("", is_final=True, speech_final=True)) == []
     assert t.feed({"type": "UtteranceEnd", "last_word_end": 1.0}) == []
-    assert t.feed({"type": "SpeechStarted"}) == []
+    assert t.feed({"type": "Metadata"}) == []
+
+
+def test_voice_activity_is_reported_as_speech_started():
+    events = TurnAssembler().feed({"type": "SpeechStarted", "timestamp": 4.2})
+    assert [(e.kind, e.speech_end) for e in events] == [("speech_started", 4.2)]

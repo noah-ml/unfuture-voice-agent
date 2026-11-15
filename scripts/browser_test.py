@@ -3,16 +3,19 @@
 Tests what the Python e2e test can't: the actual page (app.js, mic worklet, playback, checklist,
 stop button, result card). Chrome is remote-controlled via the DevTools protocol; screenshots are saved.
 
-Run (server must be running):  .venv\\Scripts\\python scripts\\browser_test.py [--history-only]
-  --history-only  no call, no API costs: only open the history of stored calls and take a screenshot
+Run (server must be running):  .venv\\Scripts\\python scripts\\browser_test.py [options]
+  --history-only      no call, no API costs: only open the history of stored calls and take a screenshot
+  --english           English founder (script + voice) and the setting language=en for this run
+  --settings JSON     override settings for this run, e.g. --settings "{\\"address\\": \\"du\\"}"
+Changed settings are restored afterwards.
 """
+import argparse
 import asyncio
 import base64
 import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 import wave
 from pathlib import Path
@@ -34,14 +37,22 @@ SCRIPT = [
          "aus der Bilderkennung."),
     (14, "Wir haben schon ein paar Kunden, das läuft ganz gut."),
 ]
+SCRIPT_EN = [
+    (9, "Hi! We are Greenloop from Zurich. We build software for canteens that uses a camera to measure "
+        "which food gets thrown away."),
+    (14, "There are three of us: me as a computer scientist, a chef with ten years of canteen experience, and a CTO "
+         "with a background in image recognition."),
+    (14, "We already have a few customers, it is going quite well."),
+]
 TAIL_SILENCE = 40
 
 
-async def founder_wav(http) -> Path:
+async def founder_wav(http, english: bool = False) -> Path:
     pcm = bytearray()
-    for silence, text in SCRIPT:
+    voice = "aura-2-arcas-en" if english else "aura-2-julius-de"
+    for silence, text in (SCRIPT_EN if english else SCRIPT):
         pcm += bytes(2 * RATE * silence)
-        url = ("https://api.deepgram.com/v1/speak?model=aura-2-julius-de&encoding=linear16"
+        url = (f"https://api.deepgram.com/v1/speak?model={voice}&encoding=linear16"
                f"&sample_rate={RATE}&container=none")
         async with http.post(url, headers={"Authorization": f"Token {os.environ['DEEPGRAM_API_KEY']}"},
                              json={"text": text}) as r:
@@ -118,15 +129,34 @@ async def check_history(page: Page, screenshot: str):
     return h
 
 
+async def use_settings(http, overrides: dict) -> dict | None:
+    """Saves the overrides on the server for this run; returns the previous settings (to restore) or None."""
+    if not overrides:
+        return None
+    async with http.get("http://127.0.0.1:8000/api/settings") as r:
+        before = (await r.json())["settings"]
+    async with http.put("http://127.0.0.1:8000/api/settings", json={**before, **overrides}) as r:
+        r.raise_for_status()
+        print("Settings for this run:", json.dumps((await r.json())["settings"], ensure_ascii=False)[:300])
+    return before
+
+
 async def main():
-    history_only = "--history-only" in sys.argv
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--history-only", action="store_true")
+    ap.add_argument("--english", action="store_true")
+    ap.add_argument("--settings", default="{}")
+    args = ap.parse_args()
+    history_only = args.history_only
+    overrides = {**json.loads(args.settings), **({"language": "en"} if args.english else {})}
     OUT.mkdir(parents=True, exist_ok=True)
     profile = OUT / "chrome-profile"
     shutil.rmtree(profile, ignore_errors=True)
     async with aiohttp.ClientSession() as http:
+        restore = None if history_only else await use_settings(http, overrides)
         mic = [] if history_only else [
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
-            f"--use-file-for-fake-audio-capture={await founder_wav(http)}%noloop"]
+            f"--use-file-for-fake-audio-capture={await founder_wav(http, args.english)}%noloop"]
         chrome = subprocess.Popen([
             CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profile}", *mic,
             "--autoplay-policy=no-user-gesture-required", "--window-size=1280,900", "http://127.0.0.1:8000/"])
@@ -172,6 +202,9 @@ async def main():
                 await check_history(page, "3_history.png")  # the call just made must be the newest entry
         finally:
             chrome.terminate()
+            if restore is not None:
+                async with http.put("http://127.0.0.1:8000/api/settings", json=restore) as r:
+                    print("Settings restored:", r.status)
 
 
 if __name__ == "__main__":

@@ -100,13 +100,16 @@ SAVE_RESULT_TOOL = {
             "market": {"type": "string", "description": "Markt und Wettbewerb"},
             "funding_need": {"type": "string", "description": "Betrag und Verwendung"},
             "round": {"type": "string", "description": "Art der Runde, Zeitplan, Investoren"},
+            "further_topics": {"type": "string",
+                               "description": "Ergebnisse zu eigenen Themen aus dem Fragenkatalog (je Thema: "
+                                              "Titel und Ergebnis); „keine“, wenn es keine gab"},
             "open_points": {"type": "array", "items": {"type": "string"},
                             "description": "Was vage oder offen geblieben ist"},
             "next_step": {"type": "string", "description": "Empfohlener nächster Schritt für das Investment-Team"},
             "summary": {"type": "string", "description": "Zusammenfassung in 3 bis 5 Sätzen"},
         },
         "required": ["startup", "sector", "stage", "team", "product", "traction", "market", "funding_need",
-                     "round", "open_points", "next_step", "summary"],
+                     "round", "further_topics", "open_points", "next_step", "summary"],
         "additionalProperties": False,
     },
 }
@@ -114,15 +117,25 @@ SAVE_RESULT_TOOL = {
 RESULT_SYSTEM = (
     "Du bist Analyst bei einem Startup-Investor. Werte das Erstgespräch aus und speichere das Ergebnis, "
     "indem du das Tool save_result genau einmal aufrufst. Nutze nur, was der Gründer gesagt hat; "
-    "Unbekanntes trägst du als „nicht genannt“ ein. Schreibe knapp und sachlich auf Deutsch."
+    "Unbekanntes trägst du als „nicht genannt“ ein. Felder zu Themen, die nicht im Fragenkatalog dieses "
+    "Gesprächs standen, füllst du mit „nicht abgefragt“. Schreibe knapp und sachlich auf Deutsch – "
+    "auch wenn das Gespräch auf Englisch war."
 )
+
+# result fields that belong to the standard topics; any other topic in the catalogue is an "own topic"
+STANDARD_FIELDS = {"team": "team", "product": "product", "traction": "traction", "market": "market",
+                   "funding": "funding_need", "round": "round"}
 
 
 async def save_result(client: AsyncAnthropic, settings: Settings, interview: Interview,
                       messages: list[dict]) -> dict | None:
     """Claude decides the field values and calls the tool; our code then executes it (stores the result)."""
     notes = "\n".join(f"- {t['title']}: {t['status']} – {t['notes']}" for t in interview.snapshot()["topics"])
-    prompt = (f"Notizen aus dem Gespräch:\n{notes}\n\n"
+    own = [t.title for t in interview.topics if t.id not in STANDARD_FIELDS]
+    catalogue = ", ".join(t.title for t in interview.topics)
+    prompt = (f"Fragenkatalog dieses Gesprächs: {catalogue}.\n"
+              f"Eigene Themen (gehören in further_topics): {', '.join(own) if own else 'keine'}.\n\n"
+              f"Notizen aus dem Gespräch:\n{notes}\n\n"
               f"Vollständiges Gespräch:\n{transcript_text(messages, settings.agent_name)}\n\n"
               "Speichere jetzt das Ergebnis mit save_result.")
     response = await client.beta.messages.create(
@@ -130,6 +143,18 @@ async def save_result(client: AsyncAnthropic, settings: Settings, interview: Int
         messages=[{"role": "user", "content": prompt}], output_config={"effort": "low"}, **FALLBACK)
     for block in response.content:
         if block.type == "tool_use" and block.name == "save_result":
-            return dict(block.input)
+            return apply_catalogue(dict(block.input), interview)
     log.warning("save_result was not called (stop_reason=%s)", response.stop_reason)
     return None
+
+
+def apply_catalogue(result: dict, interview: Interview) -> dict:
+    """Fields of topics that were not in this call's catalogue are set by our code, not left to the model
+    (in the test it wrote "nicht genannt" instead of "nicht abgefragt")."""
+    asked = {t.id for t in interview.topics}
+    for topic_id, key in STANDARD_FIELDS.items():
+        if topic_id not in asked:
+            result[key] = "nicht abgefragt"
+    if not any(t.id not in STANDARD_FIELDS for t in interview.topics):
+        result["further_topics"] = "keine"
+    return result

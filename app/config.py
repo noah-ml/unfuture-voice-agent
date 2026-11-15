@@ -1,10 +1,11 @@
-"""Central configuration: API keys from .env plus the call settings.
+"""Central configuration: API keys from .env plus the settings of one call.
 
-Phase 4 makes the settings editable in the UI; until then these defaults are used.
+`Settings` is what a running call uses. Its defaults are the standard setup; the values a user can change
+in the page (name, address, language, voice, patience, question catalogue) come from user_settings.py.
 """
 import hashlib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -37,7 +38,10 @@ TTS_SAMPLE_RATE = 24000   # TTS -> server -> browser (16-bit mono PCM)
 @dataclass
 class Settings:
     agent_name: str = "Mila"
-    language: str = "de"                    # STT language + prompt language
+    language: str = "de"                    # language of the conversation: STT, voice, what the agent speaks
+    address: str = "sie"                    # "sie" | "du" - how the agent addresses the founder (German only)
+    topics: list = field(default_factory=list)  # question catalogue [{id, title, goal}]; empty = standard six
+    patience: str = "normal"                # name of the pause preset (user_settings.PATIENCE)
     llm_model: str = "claude-haiku-5-5"     # D8: fastest first sentence (fast path: speaking)
     analyst_model: str = "claude-sonnet-5-5"  # D6: background note-taker + final result (quality over speed)
     # falls back to Deepgram if key or voice is missing; TTS_PROVIDER=deepgram saves ElevenLabs credits in tests
@@ -48,3 +52,4 @@ class Settings:
     elevenlabs_model: str = "eleven_v4_turbo"       # most expressive real-time model; ~0.2 s to first audio
     endpointing_ms: int = 300               # silence that ends a founder's turn (unfinished sentences wait longer)
     utterance_end_ms: int = 1000            # backup end-of-turn signal (word-timing based)
+    unfinished_silence_s: float = 3.0       # sentence without . ? ! -> the founder is thinking; wait this long (D23)

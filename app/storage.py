@@ -1,6 +1,7 @@
 """Stores finished calls in SQLite (one file: data/calls.db) and reads them back for the history view.
+Also keeps the settings from the page (table `settings`, Phase 4).
 
-Two tables (D25):
+Two tables for calls (D25):
   calls     one row per call. Columns for what the history list shows (time, startup, topics clear,
             average latency); JSON text for the nested parts (result, checklist, settings, latencies).
   messages  one row per transcript line (who, what, when), linked to its call: one call has many messages.
@@ -46,6 +47,10 @@ CREATE TABLE IF NOT EXISTS messages (
     text     TEXT NOT NULL,
     at       TEXT NOT NULL,               -- when it was said (ISO 8601)
     PRIMARY KEY (call_id, seq)
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key    TEXT PRIMARY KEY,              -- "user": the settings from the page (Phase 4)
+    value  TEXT NOT NULL                  -- JSON
 );
 """
 
@@ -128,6 +133,19 @@ def get_call(call_id: int) -> dict | None:
         call[key] = json.loads(call[key]) if call[key] is not None else None
     call["transcript"] = [dict(m) for m in messages]
     return call
+
+
+# ---------- settings (Phase 4) ----------
+def load_settings(key: str = "user") -> dict | None:
+    """The stored settings, or None if they were never saved."""
+    with _db() as con:
+        row = con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else None
+
+
+def save_settings(value: dict, key: str = "user"):
+    with _db() as con:  # one row per key: insert, or replace the existing one
+        con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, _json(value)))
 
 
 # ---------- JSON files: Phase 2 calls + emergency fallback ----------

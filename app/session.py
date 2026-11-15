@@ -19,7 +19,7 @@ from fastapi import WebSocket
 
 from .analyst import analyze, save_result
 from .config import APP_VERSION, MIC_SAMPLE_RATE, Settings
-from .interview import Interview
+from .interview import Interview, topics_from
 from .llm import stream_sentences
 from .prompts import CALL_STARTED, greeting, system_prompt
 from .storage import save_call
@@ -30,7 +30,7 @@ log = logging.getLogger("call")
 
 BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
 WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
-UNFINISHED_SILENCE_S = 3.0  # sentence without . ? ! -> the founder probably thinks; wait this long before answering
+# Sentence without . ? ! -> the founder is probably thinking: wait Settings.unfinished_silence_s ("Geduld", 2-4.5 s).
 
 
 def _now() -> str:
@@ -77,7 +77,7 @@ class CallSession:
         self.tts = make_tts(http, settings)
         self.turns = TurnAssembler()
         self.clock = AudioClock(MIC_SAMPLE_RATE)
-        self.interview = Interview()
+        self.interview = Interview(topics_from(settings.topics))   # question catalogue from the settings
         self.messages: list[dict] = [{"role": "user", "content": CALL_STARTED}]  # what Claude sees
         self.transcript: list[dict] = []   # what we store: who said what, when
         self.latencies: list[dict] = []
@@ -435,7 +435,7 @@ class CallSession:
             return None
         quiet = now - self.last_activity
         if self.turns.parts:   # words without a closed turn: unfinished sentence (or a missing end signal)
-            return "close_turn" if quiet >= UNFINISHED_SILENCE_S else None
+            return "close_turn" if quiet >= self.s.unfinished_silence_s else None
         if quiet >= WATCHDOG_SILENCE_S and self.turn_no > 0 and self.messages[-1]["role"] == "user":
             return "reply"     # founder spoke last and got no answer
         return None

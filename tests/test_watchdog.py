@@ -1,9 +1,9 @@
 from app.config import Settings
-from app.session import UNFINISHED_SILENCE_S, WATCHDOG_SILENCE_S, CallSession
+from app.session import WATCHDOG_SILENCE_S, CallSession
 
 
-def session() -> CallSession:
-    s = CallSession(ws=None, http=None, claude=None, settings=Settings(tts_provider="deepgram"))
+def session(**settings) -> CallSession:
+    s = CallSession(ws=None, http=None, claude=None, settings=Settings(tts_provider="deepgram", **settings))
     s.last_activity = 100.0
     return s
 
@@ -43,7 +43,14 @@ def test_unfinished_sentence_gets_a_longer_thinking_pause():
     s = session()
     s.turns.parts = ["und ich bringe Erfahrung in"]
     assert s._watchdog_action(100.0 + WATCHDOG_SILENCE_S + 0.5) is None     # 2.5 s: still waiting
-    assert s._watchdog_action(100.0 + UNFINISHED_SILENCE_S + 0.1) == "close_turn"
+    assert s._watchdog_action(100.0 + s.s.unfinished_silence_s + 0.1) == "close_turn"
+
+
+def test_patient_setting_waits_longer_for_unfinished_sentences():
+    s = session(unfinished_silence_s=4.5)             # "Geduld: geduldig"
+    s.turns.parts = ["und ich bringe Erfahrung in"]
+    assert s._watchdog_action(100.0 + 4.0) is None
+    assert s._watchdog_action(100.0 + 4.6) == "close_turn"
 
 
 def test_nothing_to_do_at_the_very_start():

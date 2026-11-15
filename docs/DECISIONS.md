@@ -296,3 +296,51 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Antwort da („–“). Globale Regel `[hidden] { display: none !important }`.
 - **Test:** `scripts/browser_test.py` öffnet nach dem Gespräch den Verlauf und prüft, dass das neue Gespräch oben steht;
   `--history-only` prüft nur den Verlauf (ohne Gespräch, ohne API-Kosten). Handybreite 390 px geprüft.
+
+## D28 – Einstellungen: sechs Stück, auf dem Server gespeichert, geprüft, ab dem nächsten Gespräch · umgesetzt (15.11.2026)
+- **Anforderung:** mindestens zwei Einstellungen. Umgesetzt sind sechs: Name der Agentin, Anrede (Sie/Du), Sprache
+  des Gesprächs (Deutsch/English), Stimme (ElevenLabs Bella / Deepgram), Geduld (zügig/normal/geduldig),
+  Fragenkatalog (Themen an/aus, Titel und Ziel ändern, eigene Themen).
+- **Wo gespeichert?** Auf dem Server in derselben SQLite-Datei (Tabelle `settings`, ein JSON-Eintrag) – nicht im
+  Browser. So gelten sie für jeden Browser auf dem Rechner und überleben einen Neustart.
+- **Prüfung:** `UserSettings` (Pydantic) beschreibt jede erlaubte Eingabe: Name 1–20 Zeichen, Sprache nur de/en,
+  mindestens ein aktives Thema, eindeutige Themen-IDs, keine unbekannten Felder. FastAPI prüft jede Anfrage
+  automatisch dagegen und antwortet bei Fehlern mit HTTP 422 – Ungültiges wird nie gespeichert. Die Seite prüft
+  dasselbe vorher, damit die Meldung verständlich ist und der Cursor im richtigen Feld steht.
+- **Wann gelten sie?** Ab dem nächsten Gespräch: Beim Start lädt der Server die gespeicherten Einstellungen und
+  macht daraus `Settings` für genau dieses Gespräch (`user_settings.for_call`). Ein laufendes Gespräch ändert sich
+  nie; während eines Gesprächs sind Einstellungen und Verlauf gesperrt.
+- **Nachvollziehbar:** Jedes Gespräch speichert seine Einstellungen mit; der Verlauf zeigt sie an
+  („Lea · Deutsch · Du · Geduld geduldig“).
+- **Für Tests:** Die Umgebungsvariable `TTS_PROVIDER=deepgram` gewinnt gegen die gewählte Stimme (spart Guthaben).
+
+## D29 – Sprache: Gespräch auf Englisch, Regeln und Auswertung bleiben deutsch · umgesetzt (15.11.2026)
+- **Was wechselt:** Spracherkennung (Deepgram `language=en`), Begrüßung, Stimme (ElevenLabs `language_code=en`;
+  Deepgram-Stimme Thalia statt Elara) und eine zusätzliche Regel im Prompt: „Sprich ausschließlich Englisch, auch wenn
+  diese Anweisungen deutsch sind.“ Satz-Zerlegung kennt jetzt auch englische Abkürzungen (e.g., Mr., vs.).
+- **Was bleibt deutsch:** Regeln, Briefing, Checkliste, Ergebnis. Grund: eine Regel-Sammlung statt zwei, die
+  auseinanderlaufen; und die Ergebnisse aller Gespräche sind für das (deutschsprachige) Team einheitlich.
+- **Test:** Englisches Gespräch im Browser – die Agentin sprach durchgehend Englisch, Ergebnis deutsch, Antwort
+  nach 1,99–2,02 s.
+- **Kompromiss:** Ein Prompt in der Zielsprache wäre minimal robuster; die Mischung hat im Test nicht gestört.
+  Anrede Du/Sie gibt es nur auf Deutsch.
+
+## D30 – Geduld: drei Stufen statt Millisekunden · umgesetzt (15.11.2026)
+| Stufe | Pause bis Antwort (Endpointing) | Ersatzsignal | Warten mitten im Satz |
+|---|---|---|---|
+| zügig | 250 ms | 1,0 s | 2,0 s |
+| normal | 300 ms | 1,0 s | 3,0 s |
+| geduldig | 600 ms | 1,5 s | 4,5 s |
+- **Warum Stufen?** Niemand weiß, was „endpointing 600“ bedeutet; „geduldig – für Gründer, die beim Sprechen
+  nachdenken“ versteht jeder. Die Seite erklärt jede Stufe in einem Satz.
+- **Gemessen (geduldig):** Pause 1,0 s statt 0,7 s → jede Antwort ~0,3 s später; einmal kam nur das Ersatzsignal
+  (1,5 s) → 3,7 s. Genau der Kompromiss: weniger ins Wort fallen, dafür langsamer.
+
+## D31 – Fragenkatalog: Themen sind Daten · umgesetzt (15.11.2026)
+- Themen an/aus, Titel und Ziel ändern, bis zu 10 Themen inkl. eigener (z. B. „Geschäftsmodell“). Checkliste,
+  Briefing und Analyst arbeiten ohnehin mit der Themenliste – sie bekommen jetzt einfach die aus den Einstellungen.
+- **Ergebnis:** Das Tool `save_result` hat ein neues Feld `further_topics` für eigene Themen. Felder abgewählter
+  Standard-Themen setzt der Code nach dem Tool Call auf „nicht abgefragt“ (`apply_catalogue`) – im Test hatte das
+  Modell „nicht genannt“ geschrieben. Wieder: Was immer gelten muss, steht im Code.
+- **Test:** Gespräch mit „Lea“, Du, geduldig, ohne „Runde“, mit „Geschäftsmodell“ → Begrüßung und Fragen im Du,
+  eigenes Thema in Checkliste und Ergebnis.

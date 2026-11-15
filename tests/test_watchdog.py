@@ -74,3 +74,22 @@ async def test_unfinished_sentence_answer_is_held_until_the_silence_is_long_enou
 
 def test_nothing_to_do_at_the_very_start():
     assert session()._watchdog_action(200.0) is None
+
+
+def test_founder_turn_in_pieces_stays_one_message_until_the_agent_answers():
+    s = session()
+    users = lambda: [m["content"] for m in s.messages if m["role"] == "user"][1:]   # without "(Gespräch beginnt)"
+    assert s._record_founder_turn("Wir sind zu dritt, ich als Informatiker und") is False
+    assert s._record_founder_turn("Wir sind zu dritt, ich als Informatiker und eine Gastronomin.") is True
+    assert users() == ["Wir sind zu dritt, ich als Informatiker und eine Gastronomin."]
+    assert [t["text"] for t in s.transcript] == users() and s.turn_no == 1
+
+
+@pytest.mark.asyncio
+async def test_once_the_agent_answers_a_new_founder_turn_starts():
+    s = session()
+    s._record_founder_turn("Wir sind zu dritt.")
+    await s._commit_turn()                       # agent starts speaking
+    s._add_message("assistant", "Wer macht was?")
+    assert s._record_founder_turn("Ich bin der CEO.") is False
+    assert s.turn_no == 2 and s.messages[-1]["content"] == "Ich bin der CEO."

@@ -27,7 +27,37 @@ def test_pause_after_unfinished_sentence_ends_the_turn_marked_incomplete():
     assert [(e.kind, e.text, e.complete) for e in events] == [
         ("turn_end", "meine Mitgründerin kommt aus der Gast", False)]
     events = t.feed(result("Gastronomie.", is_final=True, speech_final=True, end=3.1))
-    assert [(e.kind, e.text, e.complete) for e in events] == [("turn_end", "Gastronomie.", True)]
+    # D36: not answered yet -> the same turn grows, the next turn_end carries the whole sentence
+    assert [(e.kind, e.text, e.complete) for e in events] == [
+        ("turn_end", "meine Mitgründerin kommt aus der Gast Gastronomie.", True)]
+
+
+def test_after_commit_the_next_words_start_a_new_turn():
+    t = TurnAssembler()
+    t.feed(result("Wir sind zu dritt.", is_final=True, speech_final=True, end=1.0))
+    t.commit()                                   # the agent answered this turn
+    events = t.feed(result("Und zwei Werkstudenten.", is_final=True, speech_final=True, end=5.0))
+    assert [e.text for e in events] == ["Und zwei Werkstudenten."]
+
+
+def test_words_after_the_turn_end_survive_the_commit():
+    t = TurnAssembler()   # race: the agent starts answering just as the founder adds something
+    t.feed(result("Wir sind zu dritt.", is_final=True, speech_final=True, end=1.0))
+    t.feed(result("Und", is_final=True, end=1.8))
+    t.commit()
+    assert t.parts == ["Und"] and t.has_open_words()
+
+
+def test_live_text_shows_the_whole_turn_while_it_is_not_answered():
+    t = TurnAssembler()
+    t.feed(result("ich als Informatiker und", is_final=True, speech_final=True, end=1.0))
+    assert [e.text for e in t.feed(result("eine"))] == ["ich als Informatiker und eine"]
+
+
+def test_second_end_signal_without_new_words_is_ignored():
+    t = TurnAssembler()
+    t.feed(result("Wir sind zu dritt.", is_final=True, speech_final=True, end=1.0))
+    assert t.feed({"type": "UtteranceEnd", "last_word_end": 1.0}) == []
 
 
 def test_finished_sentence_is_complete():

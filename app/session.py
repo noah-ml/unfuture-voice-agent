@@ -100,6 +100,7 @@ class CallSession:
         self.last_activity = time.perf_counter() # last sign that the founder is speaking
         self.watchdog_task: asyncio.Task | None = None
         self.turn_no = 0
+        self.turn_open = False            # last founder message may still grow (agent hasn't answered it yet, D36)
         self.state = ""
 
     # ---------- lifecycle ----------
@@ -214,11 +215,32 @@ class CallSession:
             self.result_task.cancel()
             self.result_task = None
         self.last_activity = time.perf_counter()
-        self.turn_no += 1
-        self._add_message("user", ev.text)
-        await self._send({"type": "user_final", "text": ev.text, "turn": self.turn_no})
-        log.info("founder: %s%s", ev.text, "" if ev.complete else "  [unfinished - answer prepared, held]")
+        merged = self._record_founder_turn(ev.text)
+        # the bubble stays open until the agent really answers (_commit_turn) - it may still grow
+        await self._send({"type": "user_interim", "text": ev.text})
+        log.info("founder: %s%s%s", ev.text, "  [continued - same message]" if merged else "",
+                 "" if ev.complete else "  [unfinished - answer prepared, held]")
         self.reply_task = asyncio.create_task(self._reply(metrics))
+
+    def _record_founder_turn(self, text: str) -> bool:
+        """One founder turn = one message (D36), also when it arrives in pieces: if the agent hasn't answered
+        the last founder message yet, `text` (which already contains it) replaces it. Returns True if merged."""
+        if self.turn_open and self.messages[-1]["role"] == "user":
+            self.messages[-1]["content"] = text
+            self.transcript[-1]["text"] = text
+            return True
+        self.turn_no += 1
+        self._add_message("user", text)
+        self.turn_open = True
+        return False
+
+    async def _commit_turn(self):
+        """The agent starts speaking its answer: the founder's turn is final (one message, one bubble)."""
+        if not self.turn_open:
+            return
+        self.turn_open = False
+        self.turns.commit()
+        await self._send({"type": "user_final", "text": self.messages[-1]["content"], "turn": self.turn_no})
 
     def _add_message(self, role: str, text: str):
         self.messages.append({"role": role, "content": text})
@@ -317,6 +339,7 @@ class CallSession:
             if not started:
                 if metrics is not None:
                     await self._hold_until_released(metrics)
+                    await self._commit_turn()
                 started = True
                 await self._send({"type": "agent", "text": sentence, "turn": self.turn_no})
                 await self._status("speaking")
@@ -460,7 +483,7 @@ class CallSession:
         if self.final_task is not None or self._replying() or self.browser_playing:
             return None
         quiet = now - self.last_activity
-        if self.turns.parts:   # words without a closed turn: unfinished sentence (or a missing end signal)
+        if self.turns.has_open_words():   # words without any end signal from Deepgram
             return "close_turn" if quiet >= self.s.unfinished_silence_s else None
         if quiet >= WATCHDOG_SILENCE_S and self.turn_no > 0 and self.messages[-1]["role"] == "user":
             return "reply"     # founder spoke last and got no answer

@@ -254,3 +254,45 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   weiter (1,78 s), Hinweis sichtbar.
 - **Lehre:** Jeder externe Dienst kann ausfallen. Ausfall eines Dienstes darf das Gespräch nicht stoppen – das ist der
   praktische Nutzen der gemeinsamen Schnittstelle aus D4.
+
+## D25 – Speicherung in SQLite: zwei Tabellen, Details als JSON · umgesetzt (15.11.2026)
+- **Anforderung:** vergangene Gespräche mit Zeitstempel ansehen; Ergebnis strukturiert speichern.
+- **Lösung:** eine Datei `data/calls.db` (SQLite, in Python eingebaut – kein Datenbank-Server nötig).
+  - Tabelle `calls`: eine Zeile pro Gespräch. Eigene Spalten für alles, was die Verlaufsliste zeigt und sortiert
+    (Start, Ende, Grund des Endes, Startup-Name, Themen geklärt x/6, Antwortzeit Ø/max). Die verschachtelten Teile
+    (Ergebnis, Checkliste, Einstellungen, Latenzen) als JSON-Text.
+  - Tabelle `messages`: eine Zeile pro Wortbeitrag (wer, was, wann), verknüpft über `call_id`
+    (ein Gespräch – viele Nachrichten). Löschen eines Gesprächs löscht seine Nachrichten mit (`ON DELETE CASCADE`).
+- **Warum Ergebnis als JSON und nicht in eigenen Spalten?** Die Felder kommen aus dem Tool-Schema von `save_result` und
+  ändern sich, sobald der Fragenkatalog einstellbar ist (Phase 4). JSON braucht dafür keine Tabellenänderung. Was
+  gefiltert oder sortiert wird, liegt dagegen in echten Spalten – die Liste ist eine einzige SQL-Abfrage.
+- **Warum SQLite und nicht weiter JSON-Dateien?** Liste sortiert in einer Abfrage statt alle Dateien zu lesen;
+  Transaktion: ein Gespräch wird ganz oder gar nicht gespeichert; später Suche/Auswertung per SQL möglich.
+  Warum nicht Postgres? Ein Nutzer, eine Maschine, Demo – ein Server wäre nur zusätzlicher Betriebsaufwand.
+- **Gemessen:** Speichern eines Gesprächs mit 30 Nachrichten ~7 ms (max. 20 ms), Liste ~2 ms, ein Gespräch laden ~2 ms.
+- **Nie das Gespräch blockieren:** SQLite arbeitet blockierend. Darum speichert die Session über
+  `asyncio.to_thread(...)`, und die REST-Endpunkte sind normale `def`-Funktionen (FastAPI führt sie in einem
+  Thread aus). So stockt ein laufendes Gespräch nie, auch wenn gleichzeitig jemand den Verlauf öffnet.
+- **REST:** `GET /api/calls` (Liste), `GET /api/calls/{id}` (ein Gespräch komplett), `DELETE /api/calls/{id}`.
+
+## D26 – Kein Gespräch geht verloren: JSON-Notfallspeicher + Übernahme beim Start · umgesetzt (15.11.2026)
+- **Übernahme:** Beim Serverstart werden JSON-Dateien aus `data/calls/` in die Datenbank übernommen und nach
+  `data/calls/imported/` verschoben (nie doppelt; Doppelt-Schutz zusätzlich über den Startzeitpunkt). So landen die
+  7 Gespräche aus Phase 2 – und auf dem Mac dessen eigene Testgespräche – automatisch im Verlauf.
+- **Notfall:** Schlägt das Schreiben in die Datenbank fehl (Datei gesperrt, Platte voll), speichert `save_call` das
+  Gespräch als JSON-Datei. Beim nächsten Start übernimmt der Import sie automatisch. Ein kaputtes JSON bleibt liegen
+  und wird im Log gemeldet.
+- **Tests:** 6 Unit-Tests (`tests/test_storage.py`): Gespräch kommt unverändert zurück, Liste neueste zuerst,
+  Name ohne Ergebnis, Löschen inkl. Nachrichten, Import nur einmal, Notfall-JSON wird später übernommen.
+
+## D27 – Verlauf im Browser · umgesetzt (15.11.2026)
+- **Bedienung:** Knopf „Verlauf“ oben rechts → links die Liste (Datum, Uhrzeit, Dauer, Startup, Themen geklärt,
+  Ende), rechts das gewählte Gespräch: Ergebnis-Karte, Transkript mit Uhrzeit jeder Nachricht, Checkliste am Ende,
+  Antwortzeit Ø/max, Löschen (mit Rückfrage). Nach jedem Gespräch führt „Im Verlauf öffnen“ direkt dorthin.
+- **Wiederverwendung:** Sprechblasen, Checkliste und Ergebnis-Karte sind dieselben Funktionen wie im Live-Gespräch –
+  ein gespeichertes Gespräch sieht aus wie ein gerade beendetes.
+- **Während eines Gesprächs** ist der Verlauf gesperrt: Die Live-Ansicht muss sichtbar bleiben.
+- **Nebenbei behoben:** `display: flex` überstimmte das `hidden`-Attribut – die Latenz-Zeile stand schon vor der ersten
+  Antwort da („–“). Globale Regel `[hidden] { display: none !important }`.
+- **Test:** `scripts/browser_test.py` öffnet nach dem Gespräch den Verlauf und prüft, dass das neue Gespräch oben steht;
+  `--history-only` prüft nur den Verlauf (ohne Gespräch, ohne API-Kosten). Handybreite 390 px geprüft.

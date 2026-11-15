@@ -3,7 +3,8 @@
 Tests what the Python e2e test can't: the actual page (app.js, mic worklet, playback, checklist,
 stop button, result card). Chrome is remote-controlled via the DevTools protocol; screenshots are saved.
 
-Run (server must be running):  .venv\\Scripts\\python scripts\\browser_test.py
+Run (server must be running):  .venv\\Scripts\\python scripts\\browser_test.py [--history-only]
+  --history-only  no call, no API costs: only open the history of stored calls and take a screenshot
 """
 import asyncio
 import base64
@@ -11,6 +12,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import wave
 from pathlib import Path
@@ -91,17 +93,43 @@ STATE_JS = """(() => ({
 }))()"""
 
 
+HISTORY_JS = """(() => ({
+  items: document.querySelectorAll('.call-item').length,
+  selected: (document.querySelector('.call-item[aria-current="true"] .ci-name') || {}).textContent,
+  title: (document.querySelector('.detail-head h2') || {}).textContent,
+  meta: (document.querySelector('.detail-meta') || {}).textContent,
+  messages: document.querySelectorAll('.past-transcript .msg').length,
+  result: !!document.querySelector('#call-detail .result'),
+  message: (document.querySelector('.detail-message') || {}).textContent,
+}))()"""
+
+
+async def check_history(page: Page, screenshot: str):
+    """Open the history view, wait until the newest call is shown, print what is visible, take a screenshot."""
+    await page.js("document.querySelector('#history-btn').click()")
+    for _ in range(20):
+        await asyncio.sleep(0.5)
+        h = await page.js(HISTORY_JS)
+        if h.get("title") or h.get("message"):  # (undefined values do not come back from the page)
+            break
+    print(f"History: {h['items']} calls listed, open: {h.get('title')!r} ({h.get('meta')})")
+    print(f"   transcript messages: {h['messages']}  result card: {h['result']}  {h.get('message', '')}")
+    await page.screenshot(screenshot)
+    return h
+
+
 async def main():
+    history_only = "--history-only" in sys.argv
     OUT.mkdir(parents=True, exist_ok=True)
     profile = OUT / "chrome-profile"
     shutil.rmtree(profile, ignore_errors=True)
     async with aiohttp.ClientSession() as http:
-        wav = await founder_wav(http)
-        chrome = subprocess.Popen([
-            CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profile}",
+        mic = [] if history_only else [
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
-            f"--use-file-for-fake-audio-capture={wav}%noloop", "--autoplay-policy=no-user-gesture-required",
-            "--window-size=1280,900", "http://127.0.0.1:8000/"])
+            f"--use-file-for-fake-audio-capture={await founder_wav(http)}%noloop"]
+        chrome = subprocess.Popen([
+            CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profile}", *mic,
+            "--autoplay-policy=no-user-gesture-required", "--window-size=1280,900", "http://127.0.0.1:8000/"])
         try:
             for _ in range(40):
                 try:
@@ -117,6 +145,9 @@ async def main():
                 while await page.js("document.readyState") != "complete":
                     await asyncio.sleep(0.3)
                 print("Page version:", await page.js("document.querySelector('.version').textContent"))
+                if history_only:
+                    await check_history(page, "3_history.png")
+                    return
                 await page.js("document.querySelector('#call').click()")
                 print("Call started - fake microphone plays the founder")
                 t0 = time.perf_counter()
@@ -138,6 +169,7 @@ async def main():
                       f"result card={s['result']} {s['error']}")
                 await page.js("document.querySelector('.result') && document.querySelector('.result').scrollIntoView()")
                 await page.screenshot("2_after_stop.png")
+                await check_history(page, "3_history.png")  # the call just made must be the newest entry
         finally:
             chrome.terminate()
 

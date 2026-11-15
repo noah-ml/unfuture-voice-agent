@@ -19,6 +19,7 @@ const call = {
 
 renderTopics(DEFAULT_TOPICS);
 $("#call").addEventListener("click", () => (call.running ? stopCall() : startCall()));
+$("#history-btn").addEventListener("click", () => showHistory(!past.open));
 
 // ---------- start / stop ----------
 async function startCall() {
@@ -114,7 +115,7 @@ function onEvent(ev) {
     case "agent": showAgent(ev.text, ev.turn); break;
     case "latency": showLatency(ev); break;
     case "state": renderTopics(ev.topics); break;
-    case "result": renderTopics(ev.topics); showResult(ev.result); break;
+    case "result": renderTopics(ev.topics); showResult(ev.result, ev.call_id); break;
     case "interrupt":
       stopPlayback();
       if (call.agentMsg) call.agentMsg.classList.add("cut");
@@ -166,12 +167,13 @@ function clearTranscript() {
   $("#latency").hidden = true;
 }
 
-function addMessage(role) {
+// one speech bubble; used live (#transcript) and for past calls (history view)
+function addMessage(role, container = $("#transcript"), who = role === "agent" ? $("#agent-name").textContent : "Sie") {
   const msg = document.createElement("div");
   msg.className = `msg ${role}`;
   msg.innerHTML = `<div class="who"></div><div class="bubble"></div><div class="meta"></div>`;
-  msg.querySelector(".who").textContent = role === "agent" ? $("#agent-name").textContent : "Sie";
-  $("#transcript").appendChild(msg);
+  msg.querySelector(".who").textContent = who;
+  container.appendChild(msg);
   return msg;
 }
 
@@ -208,8 +210,7 @@ function scrollDown() {
 }
 
 // ---------- live checklist ----------
-function renderTopics(topics) {
-  const list = $("#topic-list");
+function renderTopics(topics, list = $("#topic-list")) {
   list.innerHTML = "";
   for (const t of topics) {
     const li = document.createElement("li");
@@ -233,18 +234,35 @@ const RESULT_FIELDS = [
   ["funding_need", "Finanzierungsbedarf"], ["round", "Runde"], ["next_step", "Nächster Schritt"],
 ];
 
-function showResult(result) {
+// live: result card at the end of the call, with a link to the stored call in the history
+function showResult(result, callId) {
+  const card = buildResultCard(result, result ? `Ergebnis gespeichert: ${result.startup}` : "Kein Ergebnis");
+  if (callId) {
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "ghost";
+    open.textContent = "Im Verlauf öffnen";
+    open.addEventListener("click", () => { past.selected = callId; showHistory(true); });
+    actions.appendChild(open);
+    card.appendChild(actions);
+  }
+  $("#transcript").appendChild(card);
+  scrollDown();
+}
+
+function buildResultCard(result, title) {
   const card = document.createElement("section");
   card.className = "result";
   const h = document.createElement("h2");
+  h.textContent = title;
   card.appendChild(h);
   if (!result) {
-    h.textContent = "Kein Ergebnis";
     const p = document.createElement("p");
     p.textContent = "Das Gespräch war zu kurz für eine Auswertung.";
     card.appendChild(p);
   } else {
-    h.textContent = `Ergebnis gespeichert: ${result.startup}`;
     const chips = document.createElement("div");
     chips.className = "chips";
     for (const v of [result.sector, result.stage]) {
@@ -278,8 +296,142 @@ function showResult(result) {
     }
     card.append(chips, summary, dl);
   }
-  $("#transcript").appendChild(card);
-  scrollDown();
+  return card;
+}
+
+// ---------- history of past calls ----------
+// The server stores every call in SQLite; GET /api/calls lists them, GET /api/calls/<id> returns one.
+const past = { open: false, selected: null };  // ("history" would clash with the browser's window.history)
+const END_REASON = { completed: "abgeschlossen", stopped: "gestoppt", disconnected: "Verbindung getrennt" };
+const fmtDay = new Intl.DateTimeFormat("de-CH", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+const fmtLongDay = new Intl.DateTimeFormat("de-CH", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const fmtTime = new Intl.DateTimeFormat("de-CH", { hour: "2-digit", minute: "2-digit" });
+const fmtClock = new Intl.DateTimeFormat("de-CH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+function showHistory(open) {
+  past.open = open;
+  $("#history").hidden = !open;
+  $(".stage").hidden = open;
+  $(".bottom").hidden = open;
+  $("#history-btn").setAttribute("aria-pressed", String(open));
+  $("#history-label").textContent = open ? "Zum Gespräch" : "Verlauf";
+  if (open) loadCallList();
+}
+
+async function loadCallList() {
+  const list = $("#call-list");
+  let calls;
+  try {
+    calls = await api("/api/calls");
+  } catch (err) {
+    list.innerHTML = "";
+    return detailMessage("Der Verlauf konnte nicht geladen werden (" + err.message + ").");
+  }
+  list.innerHTML = "";
+  if (!calls.length) return detailMessage("Noch keine Gespräche gespeichert. Nach dem ersten Gespräch erscheint es hier.");
+  for (const c of calls) {
+    const li = document.createElement("li");
+    li.innerHTML = `<button type="button" class="call-item"><span class="ci-top"><span class="ci-when"></span>` +
+      `<span class="ci-dur"></span></span><span class="ci-name"></span><span class="ci-meta"></span></button>`;
+    const start = new Date(c.started_at);
+    li.querySelector(".ci-when").textContent = `${fmtDay.format(start)} · ${fmtTime.format(start)}`;
+    li.querySelector(".ci-dur").textContent = duration(c.started_at, c.ended_at);
+    li.querySelector(".ci-name").textContent = c.startup || "Ohne Namen";
+    li.querySelector(".ci-meta").textContent =
+      `${c.topics_clear}/${c.topics_total} Themen geklärt · ${END_REASON[c.end_reason] || c.end_reason}`;
+    const button = li.querySelector("button");
+    button.dataset.id = c.id;
+    button.addEventListener("click", () => openCall(c.id));
+    list.appendChild(li);
+  }
+  openCall(calls.some((c) => c.id === past.selected) ? past.selected : calls[0].id);  // newest by default
+}
+
+async function openCall(id) {
+  past.selected = id;
+  for (const b of document.querySelectorAll(".call-item")) b.setAttribute("aria-current", String(b.dataset.id === String(id)));
+  let c;
+  try {
+    c = await api(`/api/calls/${id}`);
+  } catch (err) {
+    return detailMessage("Das Gespräch konnte nicht geladen werden (" + err.message + ").");
+  }
+  if (past.selected !== id) return;  // another call was clicked while this one was loading
+
+  const name = c.startup || "Ohne Namen";
+  const start = new Date(c.started_at);
+  const head = document.createElement("header");
+  head.className = "detail-head";
+  head.innerHTML = `<div><h2></h2><div class="detail-meta"></div></div><button type="button" class="ghost danger">Löschen</button>`;
+  head.querySelector("h2").textContent = name;
+  head.querySelector(".detail-meta").textContent = `${fmtLongDay.format(start)} · ${fmtTime.format(start)}–` +
+    `${fmtTime.format(new Date(c.ended_at))} Uhr · ${duration(c.started_at, c.ended_at)} · ${END_REASON[c.end_reason] || c.end_reason}`;
+  head.querySelector("button").addEventListener("click", () => deleteCall(c.id, name, start));
+
+  const sec = (x) => x.toFixed(1).replace(".", ",") + " s";
+  const stats = document.createElement("div");
+  stats.className = "chips";
+  const facts = [`${c.transcript.filter((m) => m.role === "founder").length} Antworten des Gründers`,
+                 `${c.topics_clear}/${c.topics_total} Themen geklärt`];
+  if (c.avg_latency != null) facts.push(`Antwortzeit Ø ${sec(c.avg_latency)} · max ${sec(c.max_latency)}`);
+  for (const text of facts) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = text;
+    stats.appendChild(chip);
+  }
+
+  // transcript with the time of every message + the checklist as it was at the end of the call
+  const body = document.createElement("div");
+  body.className = "detail-body";
+  const transcript = document.createElement("div");
+  transcript.className = "past-transcript";
+  transcript.innerHTML = `<div class="topics-head">Transkript</div>`;
+  const agentName = (c.settings && c.settings.agent_name) || "Agent";
+  for (const m of c.transcript) {
+    const msg = addMessage(m.role === "agent" ? "agent" : "user", transcript, m.role === "agent" ? agentName : "Gründer");
+    msg.querySelector(".bubble").textContent = m.text;
+    msg.querySelector(".meta").textContent = fmtClock.format(new Date(m.at));
+  }
+  const topics = document.createElement("aside");
+  topics.className = "topics";
+  topics.innerHTML = `<div class="topics-head">Gesprächsstand am Ende</div><ol class="topic-list"></ol>`;
+  renderTopics(c.interview.topics, topics.querySelector("ol"));
+  body.append(transcript, topics);
+
+  const detail = $("#call-detail");
+  detail.replaceChildren(head, stats, buildResultCard(c.result, "Ergebnis"), body);
+  detail.scrollTop = 0;
+}
+
+async function deleteCall(id, name, start) {
+  if (!confirm(`Gespräch „${name}“ vom ${fmtDay.format(start)}, ${fmtTime.format(start)} Uhr endgültig löschen?`)) return;
+  try {
+    await api(`/api/calls/${id}`, { method: "DELETE" });
+  } catch (err) {
+    alert("Löschen fehlgeschlagen (" + err.message + ").");
+    return;
+  }
+  past.selected = null;
+  loadCallList();
+}
+
+function detailMessage(text) {
+  const p = document.createElement("p");
+  p.className = "detail-message";
+  p.textContent = text;
+  $("#call-detail").replaceChildren(p);
+}
+
+function duration(from, to) {
+  const s = Math.max(0, Math.round((new Date(to) - new Date(from)) / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}
+
+async function api(url, options) {
+  const r = await fetch(url, options);
+  if (!r.ok) throw new Error(`Fehler ${r.status}`);
+  return r.json();
 }
 
 // ---------- small UI helpers ----------
@@ -293,6 +445,7 @@ function setButton(mode, label) {
   $("#call").dataset.mode = mode;
   $("#call").disabled = mode === "busy";
   $("#call-label").textContent = label;
+  $("#history-btn").disabled = mode !== "start";  // no history while a call runs: the live view must stay visible
 }
 
 function showError(text) {

@@ -406,9 +406,10 @@ class CallSession:
             "result": result,
             "latencies": self.latencies,
         }
-        path = save_call(record)
-        log.info("call stored: %s", path.name)
-        await self._send({"type": "result", "result": result, **self.interview.snapshot()})
+        # SQLite is blocking: run it in a worker thread so the event loop (audio, other calls) never waits
+        call_id = await asyncio.to_thread(save_call, record)
+        log.info("call stored: %s", f"id {call_id}" if call_id else "JSON fallback (database failed)")
+        await self._send({"type": "result", "result": result, "call_id": call_id, **self.interview.snapshot()})
 
     # ---------- interruptions ----------
     def _replying(self) -> bool:

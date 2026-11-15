@@ -51,7 +51,7 @@ async def founder_wav(http, english: bool = False) -> Path:
     pcm = bytearray()
     voice = "aura-2-arcas-en" if english else "aura-2-julius-de"
     for silence, text in (SCRIPT_EN if english else SCRIPT):
-        pcm += bytes(2 * RATE * silence)
+        pcm += bytes(2 * int(RATE * silence))   # silence may be a fraction of a second
         url = (f"https://api.deepgram.com/v1/speak?model={voice}&encoding=linear16"
                f"&sample_rate={RATE}&container=none")
         async with http.post(url, headers={"Authorization": f"Token {os.environ['DEEPGRAM_API_KEY']}"},

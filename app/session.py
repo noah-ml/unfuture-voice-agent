@@ -31,7 +31,8 @@ log = logging.getLogger("call")
 
 BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
 WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
-# Sentence without . ? ! -> the founder is probably thinking: wait Settings.unfinished_silence_s ("Geduld", 2-4.5 s).
+# Sentence without . ? ! -> the founder may be thinking: the answer is prepared at once but speaks only after
+# Settings.unfinished_silence_s of silence ("Geduld", 1-2 s, D35). The watchdog uses the same time if no end signal comes.
 
 
 def _now() -> str:
@@ -203,7 +204,9 @@ class CallSession:
         if self.final_task is not None:  # call is already being wrapped up
             return
         metrics = {"turn_end_seen": time.perf_counter(), "speech_end": self.clock.wall_time(ev.speech_end),
-                   "via": ev.via}
+                   "via": ev.via,
+                   # unfinished sentence: prepare the answer now, but speak only after this much silence (D35)
+                   "hold_s": 0.0 if ev.complete else self.s.unfinished_silence_s}
         self.warm_task = asyncio.create_task(self.tts.warm_up())  # runs while Claude thinks
         if self._agent_active():
             await self._interrupt()
@@ -214,7 +217,7 @@ class CallSession:
         self.turn_no += 1
         self._add_message("user", ev.text)
         await self._send({"type": "user_final", "text": ev.text, "turn": self.turn_no})
-        log.info("founder: %s", ev.text)
+        log.info("founder: %s%s", ev.text, "" if ev.complete else "  [unfinished - answer prepared, held]")
         self.reply_task = asyncio.create_task(self._reply(metrics))
 
     def _add_message(self, role: str, text: str):
@@ -312,6 +315,8 @@ class CallSession:
             if not pcm:
                 continue
             if not started:
+                if metrics is not None:
+                    await self._hold_until_released(metrics)
                 started = True
                 await self._send({"type": "agent", "text": sentence, "turn": self.turn_no})
                 await self._status("speaking")
@@ -322,6 +327,15 @@ class CallSession:
         if tail:
             await self._send_audio(tail)
 
+    async def _hold_until_released(self, m: dict):
+        """Speculative answer (D35): it was prepared while the founder might still be mid-sentence. The first
+        sound waits until the founder has been silent for `hold_s` since the last word. If they speak again
+        before that, _stt_loop drops this answer (no sound was played yet) - nobody hears anything."""
+        wait = m["speech_end"] + m.get("hold_s", 0.0) - time.perf_counter()
+        if m.get("hold_s") and wait > 0:
+            m["held"] = wait
+            await asyncio.sleep(wait)
+
     async def _report_latency(self, m: dict, tts_start: float):
         first_audio = time.perf_counter()
         report = {
@@ -331,14 +345,15 @@ class CallSession:
             "endpointing": m["turn_end_seen"] - m["speech_end"],     # waiting for the pause to count
             "llm": m["first_sentence"] - m["llm_start"],             # Claude until first full sentence
             "llm_first_token": m.get("llm_first_token", first_audio) - m["llm_start"],
-            "tts": first_audio - tts_start,                          # voice until first audio
+            "tts": first_audio - tts_start - m.get("held", 0.0),     # voice until first audio (without holding)
+            "held": m.get("held", 0.0),                              # unfinished sentence: waited for silence
             "warm_ready": bool(self.warm_task and self.warm_task.done()),
             "turn_end_via": m.get("via", ""),
         }
         self.latencies.append({k: v for k, v in report.items() if k != "type"})
         log.info("latency turn %d: total %.2fs (pause %.2f via %s, claude %.2f [first token %.2f], voice %.2f, "
-                 "warm %s)", self.turn_no, report["total"], report["endpointing"], report["turn_end_via"],
-                 report["llm"], report["llm_first_token"], report["tts"], report["warm_ready"])
+                 "held %.2f, warm %s)", self.turn_no, report["total"], report["endpointing"], report["turn_end_via"],
+                 report["llm"], report["llm_first_token"], report["tts"], report["held"], report["warm_ready"])
         await self._send(report)
 
     # ---------- slow path: background analyst ----------

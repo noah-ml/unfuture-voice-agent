@@ -52,4 +52,4 @@ class Settings:
     elevenlabs_model: str = "eleven_v4_turbo"       # most expressive real-time model; ~0.2 s to first audio
     endpointing_ms: int = 300               # silence that ends a founder's turn (unfinished sentences wait longer)
     utterance_end_ms: int = 1000            # backup end-of-turn signal (word-timing based)
-    unfinished_silence_s: float = 3.0       # sentence without . ? ! -> the founder is thinking; wait this long (D23)
+    unfinished_silence_s: float = 1.5       # sentence without . ? ! -> prepared answer waits for this much silence (D35)

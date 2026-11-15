@@ -13,7 +13,8 @@ class TurnEvent:
     kind: str                 # "interim" (live text), "turn_end" (founder finished), "speech_started" (voice again)
     text: str
     speech_end: float = 0.0   # audio time (s since stream start) of the last spoken word
-    via: str = ""             # which signal ended the turn: "speech_final" or "utterance_end"
+    via: str = ""             # which signal ended the turn: "speech_final", "utterance_end" or "watchdog"
+    complete: bool = True     # ends with . ? ! - if not, the founder may only be pausing mid-sentence (D35)
 
 
 class TurnAssembler:
@@ -26,9 +27,11 @@ class TurnAssembler:
     UtteranceEnd is the backup signal: sometimes speech_final never comes (e.g. background noise);
     then UtteranceEnd (based on word timings) closes the turn.
 
-    Guard against cutting people off: a pause after an unfinished sentence ("... bringe Erfahrung in")
-    is not trusted - neither speech_final nor UtteranceEnd closes it. The session's watchdog closes it
-    after a longer silence (3 s), because people often pause to think in the middle of a sentence.
+    Every pause ends a turn - also after an unfinished sentence ("... bringe Erfahrung in"), marked
+    complete=False. The session then prepares the answer right away but only lets it speak after a longer
+    silence (D35): people often pause to think mid-sentence, and if they go on talking the prepared
+    answer is dropped. (Before D35, unfinished sentences were not closed at all until 3 s of silence -
+    the answer then only started being prepared after those 3 s: more than 4 s in total.)
     """
 
     def __init__(self):
@@ -40,8 +43,6 @@ class TurnAssembler:
         if kind == "SpeechStarted":  # voice activity detection: fast (~0.2 s), but no words yet
             return [TurnEvent("speech_started", "", msg.get("timestamp", 0.0))]
         if kind == "UtteranceEnd":
-            if not self.finished_sentence():
-                return []          # unfinished sentence: the watchdog decides after a longer silence
             return self._close(msg.get("last_word_end") or self.last_word_end, "utterance_end")
         if kind != "Results":
             return []
@@ -54,7 +55,7 @@ class TurnAssembler:
             words = alt.get("words") or []
             if words:
                 self.last_word_end = words[-1]["end"]
-        if msg.get("speech_final") and self.finished_sentence():
+        if msg.get("speech_final") and self.parts:
             return self._close(self.last_word_end, "speech_final")
         return [TurnEvent("interim", " ".join(self.parts))] if text else []
 
@@ -62,14 +63,17 @@ class TurnAssembler:
         return bool(self.parts) and self.parts[-1].endswith((".", "?", "!", "…"))
 
     def force_close(self) -> list[TurnEvent]:
-        """Used by the session's watchdog when Deepgram never sent an end-of-turn signal."""
-        return self._close(self.last_word_end, "watchdog")
+        """Used by the session's watchdog when Deepgram never sent an end-of-turn signal.
+        It has already waited long enough, so the turn counts as complete."""
+        return self._close(self.last_word_end, "watchdog", complete=True)
 
-    def _close(self, speech_end: float, via: str) -> list[TurnEvent]:
+    def _close(self, speech_end: float, via: str, complete: bool | None = None) -> list[TurnEvent]:
         if not self.parts:
             return []
+        if complete is None:
+            complete = self.finished_sentence()
         text, self.parts = " ".join(self.parts), []
-        return [TurnEvent("turn_end", text, speech_end, via)]
+        return [TurnEvent("turn_end", text, speech_end, via, complete)]
 
 
 class DeepgramSTT:

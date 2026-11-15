@@ -20,6 +20,10 @@
         </div>
       </div>
       <div class="top-actions">
+        <button id="settings-btn" class="ghost" type="button" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <span>Einstellungen</span>
+        </button>
         <button id="history-btn" class="ghost" type="button" aria-pressed="false">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span id="history-label">Verlauf</span>
@@ -31,9 +35,10 @@
     <div class="stage">
       <main id="transcript" class="transcript" aria-live="polite">
         <div id="empty" class="empty">
-          <h1>Erzählen Sie von Ihrem Startup</h1>
-          <p>Mila stellt Fragen zu Team, Produkt, Traktion, Markt und Finanzierung und hakt nach, wenn etwas offen bleibt.</p>
-          <p class="hint">Klicken Sie auf „Gespräch starten“ und erlauben Sie den Mikrofonzugriff. Am besten mit Kopfhörern sprechen.</p>
+          <h1 id="empty-title">Erzählen Sie von Ihrem Startup</h1>
+          <p id="empty-intro">Mila stellt Fragen zu Team, Produkt, Traktion, Markt und Finanzierung und hakt nach, wenn etwas offen bleibt.</p>
+          <p id="empty-hint" class="hint">Klicken Sie auf „Gespräch starten“ und erlauben Sie den Mikrofonzugriff. Am besten mit Kopfhörern sprechen.</p>
+          <p class="setup"><span id="setup-summary"></span> <button id="setup-change" class="linkish" type="button">ändern</button></p>
         </div>
       </main>
 
@@ -50,6 +55,73 @@
         <ol id="call-list" class="call-list"></ol>
       </nav>
       <div id="call-detail" class="call-detail"></div>
+    </section>
+
+    <!-- settings: saved on the server, apply from the next call on -->
+    <section id="settings" class="settings-view" aria-labelledby="settings-title" hidden>
+      <form id="settings-form" class="settings-form" novalidate>
+        <div class="form-head">
+          <h2 id="settings-title">Einstellungen</h2>
+          <p class="hint">Gelten ab dem nächsten Gespräch und bleiben gespeichert.</p>
+        </div>
+
+        <div class="field">
+          <label for="set-name">Name der Agentin</label>
+          <input id="set-name" name="agent_name" maxlength="20" autocomplete="off" required>
+        </div>
+
+        <fieldset class="field">
+          <legend>Sprache des Gesprächs</legend>
+          <div class="seg">
+            <label><input type="radio" name="language" value="de"> Deutsch</label>
+            <label><input type="radio" name="language" value="en"> English</label>
+          </div>
+          <p class="hint">Checkliste und Ergebnis bleiben deutsch – so sind alle Ergebnisse im Team einheitlich.</p>
+        </fieldset>
+
+        <fieldset class="field" id="address-field">
+          <legend>Anrede</legend>
+          <div class="seg">
+            <label><input type="radio" name="address" value="sie"> Sie</label>
+            <label><input type="radio" name="address" value="du"> Du</label>
+          </div>
+          <p class="hint" id="address-hint">Wie die Agentin den Gründer anspricht.</p>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Stimme</legend>
+          <div class="seg">
+            <label><input type="radio" name="voice" value="elevenlabs"> Bella · ElevenLabs</label>
+            <label><input type="radio" name="voice" value="deepgram"> <span><span id="deepgram-voice-name">Elara</span> · Deepgram</span></label>
+          </div>
+          <p class="hint">Bella klingt natürlicher. Fällt ElevenLabs aus, spricht automatisch die Deepgram-Stimme.</p>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Geduld</legend>
+          <div class="seg">
+            <label><input type="radio" name="patience" value="fast"> Zügig</label>
+            <label><input type="radio" name="patience" value="normal"> Normal</label>
+            <label><input type="radio" name="patience" value="patient"> Geduldig</label>
+          </div>
+          <p class="hint" id="patience-hint"></p>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Fragenkatalog</legend>
+          <p class="hint">Themen an- oder abwählen, Titel und Ziel anpassen, eigene Themen ergänzen. Das Ziel sagt der Agentin, was sie wissen muss, bevor ein Thema als geklärt gilt.</p>
+          <ol id="topic-editor" class="topic-editor"></ol>
+          <button id="topic-add" class="ghost" type="button">+ Thema hinzufügen</button>
+        </fieldset>
+
+        <div class="form-actions">
+          <button id="settings-reset" class="ghost" type="button">Standard wiederherstellen</button>
+          <span class="spacer"></span>
+          <button id="settings-cancel" class="ghost" type="button">Abbrechen</button>
+          <button id="settings-save" class="primary" type="submit">Speichern</button>
+        </div>
+        <p id="settings-msg" class="form-msg" role="status"></p>
+      </form>
     </section>
 
     <footer class="bottom">

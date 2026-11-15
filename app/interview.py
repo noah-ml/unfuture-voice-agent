@@ -26,6 +26,11 @@ DEFAULT_TOPICS = (
           "Art der Runde (z. B. Pre-Seed, Seed), Zeitplan, Bewertung oder Instrument, beteiligte Investoren"),
 )
 
+def topics_from(catalogue: list[dict]) -> list[Topic]:
+    """The question catalogue from the settings ([{id, title, goal}]); empty = the standard six topics."""
+    return [Topic(t["id"], t["title"], t.get("goal", "")) for t in catalogue] or list(DEFAULT_TOPICS)
+
+
 STATUSES = ("open", "vague", "clear")
 STATUS_LABEL = {"open": "offen", "vague": "vage", "clear": "geklärt"}
 MAX_QUESTIONS_PER_TOPIC = 2   # one question + exactly one follow-up ("hakt einmal nach")
@@ -122,7 +127,8 @@ class Interview:
         else:
             first = "- Frage"
         if candidates:
-            lines.append(f"{first} nach „{candidates[0].title}“: {candidates[0].goal}.")
+            goal = f": {candidates[0].goal}" if candidates[0].goal else ""   # own topics may have no goal text
+            lines.append(f"{first} nach „{candidates[0].title}“{goal}.")
             if len(candidates) > 1:
                 lines.append(f"- Hat der Gründer „{candidates[0].title}“ gerade schon beantwortet, frage "
                              f"stattdessen nach „{candidates[1].title}“.")

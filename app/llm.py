@@ -9,7 +9,8 @@ from .config import Settings
 # Sentence end = . ! ? … followed by whitespace. Exceptions below avoid cutting "z. B." or "3. Quartal".
 _END = re.compile(r"[.!?…](?=\s)")
 _ABBREVIATIONS = {"z", "b", "d", "h", "bzw", "ca", "dr", "etc", "evtl", "ggf", "inkl", "mio", "mrd",
-                  "nr", "u", "a", "usw", "vgl", "co", "prof", "st", "e", "v"}
+                  "nr", "u", "a", "usw", "vgl", "co", "prof", "st", "e", "v",
+                  "e.g", "i.e", "mr", "mrs", "ms", "vs", "approx", "inc"}   # English calls (Phase 4)
 
 
 _COMMA = re.compile(r",(?=\s)")

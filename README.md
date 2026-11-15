@@ -15,6 +15,10 @@ Themen-Checkliste (Structured Output). Am Ende ruft Claude das Tool `save_result
 **Verlauf:** Jedes Gespräch wird in SQLite gespeichert (`data/calls.db`: Gespräch + Nachrichten mit Zeitstempel +
 Ergebnis). Knopf „Verlauf“ zeigt alle vergangenen Gespräche mit Transkript, Checkliste und Ergebnis.
 
+**Einstellungen:** Name der Agentin, Anrede (Sie/Du), Sprache des Gesprächs (Deutsch/English), Stimme
+(ElevenLabs Bella / Deepgram), Geduld (zügig/normal/geduldig) und Fragenkatalog (Themen an/aus, ändern, eigene
+Themen). Gespeichert auf dem Server, gelten ab dem nächsten Gespräch.
+
 ## Starten
 
 1. Python 3.10+ und die Abhängigkeiten:
@@ -42,11 +46,14 @@ bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctr
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest                # 44 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung
+.venv\Scripts\python -m pytest                # 62 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen
 .venv\Scripts\python scripts\e2e_call.py      # komplettes simuliertes Interview gegen den laufenden Server
 .venv\Scripts\python scripts\browser_test.py  # echter Chrome mit Fake-Mikrofon: Seite, Checkliste, Stopp, Verlauf, Screenshots
 .venv\Scripts\python scripts\browser_test.py --history-only  # nur die Verlaufsansicht (ohne Gespräch, ohne API-Kosten)
+.venv\Scripts\python scripts\browser_test.py --english       # englischer Gründer, Einstellung Sprache = English
+.venv\Scripts\python scripts\browser_test.py --settings "{\"address\": \"du\"}"  # beliebige Einstellungen für einen Lauf
 ```
+Geänderte Einstellungen stellt der Browser-Test danach wieder her.
 Unten auf der Seite steht die Code-Version; ist ein Browser-Tab älter als der Server, lädt er sich selbst neu.
 Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Greenloop“). Tipp: Server mit
 `TTS_PROVIDER=deepgram` starten, um ElevenLabs-Guthaben zu sparen.
@@ -55,7 +62,7 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 
 | Datei | Aufgabe |
 |---|---|
-| `app/main.py` | Webserver: Seite, Verlauf (`/api/calls`) + WebSocket `/ws` pro Gespräch |
+| `app/main.py` | Webserver: Seite, Verlauf (`/api/calls`), Einstellungen (`/api/settings`) + WebSocket `/ws` pro Gespräch |
 | `app/session.py` | ein Gespräch: Ohr → Gehirn → Mund, Unterbrechen, Latenzmessung, Hintergrund-Analyse, Ende |
 | `app/stt.py` | Deepgram-Streaming + Erkennen, wann der Gründer fertig ist |
 | `app/llm.py` | Claude-Streaming + Zerlegung in Sätze |
@@ -63,7 +70,8 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 | `app/interview.py` | Themen-Checkliste, Regeln (einmal nachhaken, nichts wiederholen), Briefing pro Antwort |
 | `app/analyst.py` | Hintergrund-Analyst (Structured Output) + `save_result` (Tool Calling) |
 | `app/prompts.py` | Regeln für die sprechende Agentin, Begrüßung |
-| `app/storage.py` | SQLite: Gespräche + Nachrichten speichern, Verlauf lesen/löschen, JSON-Notfallspeicher |
-| `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte, Verlauf |
+| `app/storage.py` | SQLite: Gespräche + Nachrichten speichern, Verlauf lesen/löschen, Einstellungen, JSON-Notfallspeicher |
+| `app/user_settings.py` | Einstellungen: prüfen (Pydantic), laden/speichern, in die Settings eines Gesprächs umwandeln |
+| `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte, Verlauf, Einstellungen |
 | `scripts/` | Messungen (Latenz, Stimmen, Tempo) und End-to-End-Test |
-| `docs/` | Plan und Entscheidungslog (D1–D27) |
+| `docs/` | Plan und Entscheidungslog (D1–D31) |

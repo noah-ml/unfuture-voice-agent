@@ -17,9 +17,29 @@ const call = {
   agentMsg: null, agentTurn: -1, userMsg: null,
 };
 
+let view = "call";   // which view is shown: "call" | "history" | "settings"
+const setup = { current: null, defaults: null };   // settings from the server (current + standard)
+
 renderTopics(DEFAULT_TOPICS);
 $("#call").addEventListener("click", () => (call.running ? stopCall() : startCall()));
-$("#history-btn").addEventListener("click", () => showHistory(!past.open));
+$("#history-btn").addEventListener("click", () => showView(view === "history" ? "call" : "history"));
+$("#settings-btn").addEventListener("click", () => showView(view === "settings" ? "call" : "settings"));
+$("#setup-change").addEventListener("click", () => showView("settings"));
+loadSettings();
+
+// ---------- views: live call, history, settings ----------
+function showView(next) {
+  view = next;
+  $(".stage").hidden = next !== "call";
+  $(".bottom").hidden = next !== "call";
+  $("#history").hidden = next !== "history";
+  $("#settings").hidden = next !== "settings";
+  $("#history-btn").setAttribute("aria-pressed", String(next === "history"));
+  $("#settings-btn").setAttribute("aria-pressed", String(next === "settings"));
+  $("#history-label").textContent = next === "history" ? "Zum Gespräch" : "Verlauf";
+  if (next === "history") loadCallList();
+  if (next === "settings" && setup.current) fillSettingsForm(setup.current);
+}
 
 // ---------- start / stop ----------
 async function startCall() {
@@ -52,7 +72,7 @@ async function startCall() {
     ws.send(JSON.stringify({ type: "start" }));
     call.running = true;
     clearTranscript();
-    renderTopics(DEFAULT_TOPICS);
+    renderTopics(startTopics());
     setButton("stop", "Gespräch beenden");
   };
   call.mic.port.onmessage = (e) => {
@@ -168,7 +188,7 @@ function clearTranscript() {
 }
 
 // one speech bubble; used live (#transcript) and for past calls (history view)
-function addMessage(role, container = $("#transcript"), who = role === "agent" ? $("#agent-name").textContent : "Sie") {
+function addMessage(role, container = $("#transcript"), who = role === "agent" ? $("#agent-name").textContent : founderLabel()) {
   const msg = document.createElement("div");
   msg.className = `msg ${role}`;
   msg.innerHTML = `<div class="who"></div><div class="bubble"></div><div class="meta"></div>`;
@@ -231,8 +251,10 @@ function renderTopics(topics, list = $("#topic-list")) {
 // ---------- result card ----------
 const RESULT_FIELDS = [
   ["team", "Team"], ["product", "Produkt"], ["traction", "Traktion"], ["market", "Markt & Wettbewerb"],
-  ["funding_need", "Finanzierungsbedarf"], ["round", "Runde"], ["next_step", "Nächster Schritt"],
+  ["funding_need", "Finanzierungsbedarf"], ["round", "Runde"], ["further_topics", "Weitere Themen"],
+  ["next_step", "Nächster Schritt"],
 ];
+const NO_VALUE = new Set(["", "keine", "Keine", "keine."]);   // e.g. "Weitere Themen" when there were none
 
 // live: result card at the end of the call, with a link to the stored call in the history
 function showResult(result, callId) {
@@ -244,7 +266,7 @@ function showResult(result, callId) {
     open.type = "button";
     open.className = "ghost";
     open.textContent = "Im Verlauf öffnen";
-    open.addEventListener("click", () => { past.selected = callId; showHistory(true); });
+    open.addEventListener("click", () => { past.selected = callId; showView("history"); });
     actions.appendChild(open);
     card.appendChild(actions);
   }
@@ -275,6 +297,7 @@ function buildResultCard(result, title) {
     summary.textContent = result.summary;
     const dl = document.createElement("dl");
     for (const [key, label] of RESULT_FIELDS) {
+      if (key === "further_topics" && NO_VALUE.has((result[key] || "").trim())) continue;  // older calls / no own topics
       const dt = document.createElement("dt");
       dt.textContent = label;
       const dd = document.createElement("dd");
@@ -301,22 +324,12 @@ function buildResultCard(result, title) {
 
 // ---------- history of past calls ----------
 // The server stores every call in SQLite; GET /api/calls lists them, GET /api/calls/<id> returns one.
-const past = { open: false, selected: null };  // ("history" would clash with the browser's window.history)
+const past = { selected: null };  // ("history" would clash with the browser's window.history)
 const END_REASON = { completed: "abgeschlossen", stopped: "gestoppt", disconnected: "Verbindung getrennt" };
 const fmtDay = new Intl.DateTimeFormat("de-CH", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
 const fmtLongDay = new Intl.DateTimeFormat("de-CH", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const fmtTime = new Intl.DateTimeFormat("de-CH", { hour: "2-digit", minute: "2-digit" });
 const fmtClock = new Intl.DateTimeFormat("de-CH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-function showHistory(open) {
-  past.open = open;
-  $("#history").hidden = !open;
-  $(".stage").hidden = open;
-  $(".bottom").hidden = open;
-  $("#history-btn").setAttribute("aria-pressed", String(open));
-  $("#history-label").textContent = open ? "Zum Gespräch" : "Verlauf";
-  if (open) loadCallList();
-}
 
 async function loadCallList() {
   const list = $("#call-list");
@@ -374,6 +387,7 @@ async function openCall(id) {
   const facts = [`${c.transcript.filter((m) => m.role === "founder").length} Antworten des Gründers`,
                  `${c.topics_clear}/${c.topics_total} Themen geklärt`];
   if (c.avg_latency != null) facts.push(`Antwortzeit Ø ${sec(c.avg_latency)} · max ${sec(c.max_latency)}`);
+  if (c.settings) facts.push(callSettingsText(c.settings));   // which settings this call ran with
   for (const text of facts) {
     const chip = document.createElement("span");
     chip.className = "chip";
@@ -430,9 +444,210 @@ function duration(from, to) {
 
 async function api(url, options) {
   const r = await fetch(url, options);
-  if (!r.ok) throw new Error(`Fehler ${r.status}`);
+  if (!r.ok) {
+    // FastAPI explains what was wrong: a text (404) or a list of checks that failed (422)
+    let detail = "";
+    try {
+      const body = await r.json();
+      detail = typeof body.detail === "string" ? body.detail : (body.detail || []).map((d) => d.msg).join("; ");
+    } catch (_) { /* no JSON body */ }
+    throw new Error(`Fehler ${r.status}${detail ? ": " + detail : ""}`);
+  }
   return r.json();
 }
+
+// ---------- settings (saved on the server, apply from the next call on) ----------
+const LANGUAGE_NAME = { de: "Deutsch", en: "English" };
+const PATIENCE_NAME = { fast: "zügig", normal: "normal", patient: "geduldig" };
+const PATIENCE_HINT = {
+  fast: "Antwortet nach 0,25 s Pause; mitten im Satz wartet sie 2 s. Am schnellsten – fällt aber eher ins Wort.",
+  normal: "Antwortet nach 0,3 s Pause; mitten im Satz („… und ich bringe Erfahrung in“) wartet sie 3 s.",
+  patient: "Antwortet nach 0,6 s Pause; mitten im Satz wartet sie 4,5 s. Für Gründer, die beim Sprechen nachdenken – " +
+           "jede Antwort kommt dafür etwa 0,3 s später.",
+};
+const DEEPGRAM_NAME = { de: "Elara", en: "Thalia" };
+const MAX_TOPICS = 10;
+
+async function loadSettings() {
+  try {
+    const r = await api("/api/settings");
+    setup.current = r.settings;
+    setup.defaults = r.defaults;
+  } catch (err) {
+    showError("Einstellungen konnten nicht geladen werden (" + err.message + ").");
+    return;
+  }
+  applySettingsToPage(setup.current);
+}
+
+function isDu(s) { return s.language === "de" && s.address === "du"; }
+function founderLabel() { return setup.current && isDu(setup.current) ? "Du" : "Sie"; }
+
+// topics a new call starts with: the active ones from the question catalogue
+function startTopics() {
+  if (!setup.current) return DEFAULT_TOPICS;
+  return setup.current.topics.filter((t) => t.enabled)
+    .map((t) => ({ title: t.title, status: "open", notes: "", asked: 0, closed: false }));
+}
+
+function listText(items) {
+  return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} und ${items[items.length - 1]}`;
+}
+
+function settingsText(s) {
+  const parts = [LANGUAGE_NAME[s.language]];
+  if (s.language === "de") parts.push(s.address === "du" ? "Du" : "Sie");
+  parts.push(`Stimme ${s.voice === "elevenlabs" ? "Bella" : DEEPGRAM_NAME[s.language]}`);
+  parts.push(`Geduld ${PATIENCE_NAME[s.patience]}`);
+  parts.push(`${s.topics.filter((t) => t.enabled).length} Themen`);
+  return parts.join(" · ");
+}
+
+// for the history: settings as stored with a call (older calls lack some fields -> the defaults back then)
+function callSettingsText(cs) {
+  const lang = cs.language || "de";
+  const parts = [cs.agent_name || "Mila", LANGUAGE_NAME[lang] || lang];
+  if (lang === "de") parts.push(cs.address === "du" ? "Du" : "Sie");
+  parts.push(`Geduld ${PATIENCE_NAME[cs.patience] || "normal"}`);
+  return parts.join(" · ");
+}
+
+// the live page reflects the settings: name, Du/Sie texts, the topics the agent will ask about
+function applySettingsToPage(s) {
+  const du = isDu(s);
+  $("#agent-name").textContent = s.agent_name;
+  if ($("#empty")) {   // start screen (gone once a call has started)
+    $("#empty-title").textContent = du ? "Erzähl von deinem Startup" : "Erzählen Sie von Ihrem Startup";
+    $("#empty-intro").textContent = `${s.agent_name} stellt Fragen zu ` +
+      `${listText(s.topics.filter((t) => t.enabled).map((t) => t.title))} und hakt nach, wenn etwas offen bleibt.`;
+    $("#empty-hint").textContent = du
+      ? "Klick auf „Gespräch starten“ und erlaube den Mikrofonzugriff. Am besten mit Kopfhörern sprechen."
+      : "Klicken Sie auf „Gespräch starten“ und erlauben Sie den Mikrofonzugriff. Am besten mit Kopfhörern sprechen.";
+    $("#setup-summary").textContent = settingsText(s);
+    renderTopics(startTopics());
+  }
+}
+
+function fillSettingsForm(s) {
+  const f = $("#settings-form");
+  f.elements.agent_name.value = s.agent_name;
+  for (const name of ["language", "address", "voice", "patience"]) {
+    for (const r of f.querySelectorAll(`input[name="${name}"]`)) r.checked = r.value === s[name];
+  }
+  $("#topic-editor").replaceChildren(...s.topics.map(topicRow));
+  updateFormHints();
+  formMessage("");
+}
+
+function radioValue(name) {
+  const r = $(`#settings-form input[name="${name}"]:checked`);
+  return r ? r.value : null;
+}
+
+// hints that depend on the current choice
+function updateFormHints() {
+  const english = radioValue("language") === "en";
+  for (const r of document.querySelectorAll('#settings-form input[name="address"]')) r.disabled = english;
+  $("#address-hint").textContent = english ? "Auf Englisch gibt es kein Du/Sie." : "Wie die Agentin den Gründer anspricht.";
+  $("#deepgram-voice-name").textContent = DEEPGRAM_NAME[english ? "en" : "de"];
+  $("#patience-hint").textContent = PATIENCE_HINT[radioValue("patience")] || "";
+  $("#topic-add").disabled = document.querySelectorAll("#topic-editor .topic-row").length >= MAX_TOPICS;
+}
+
+// one editable topic: on/off, title, goal; own topics can be removed (standard ones only switched off)
+function topicRow(t) {
+  const standard = setup.defaults && setup.defaults.topics.some((d) => d.id === t.id);
+  const li = document.createElement("li");
+  li.className = "topic-row";
+  li.dataset.id = t.id;
+  li.innerHTML = `<input type="checkbox" class="t-on"><div class="tf"><input class="t-title" maxlength="40" ` +
+    `placeholder="Titel, z. B. Geschäftsmodell"><textarea class="t-goal" rows="2" maxlength="240" ` +
+    `placeholder="Was die Agentin wissen muss (optional)"></textarea></div>`;
+  const on = li.querySelector(".t-on");
+  on.checked = t.enabled;
+  li.toggleAttribute("data-off", !t.enabled);
+  on.addEventListener("change", () => li.toggleAttribute("data-off", !on.checked));
+  li.querySelector(".t-title").value = t.title;
+  li.querySelector(".t-goal").value = t.goal;
+  on.setAttribute("aria-label", `Thema „${t.title || "neu"}“ abfragen`);
+  li.querySelector(".t-title").setAttribute("aria-label", "Titel des Themas");
+  li.querySelector(".t-goal").setAttribute("aria-label", "Ziel des Themas");
+  if (!standard) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ghost remove";
+    remove.textContent = "Entfernen";
+    remove.addEventListener("click", () => { li.remove(); updateFormHints(); });
+    li.appendChild(remove);
+  }
+  return li;
+}
+
+function readSettingsForm() {
+  return {
+    agent_name: $("#set-name").value.trim(),
+    language: radioValue("language"),
+    address: radioValue("address"),
+    voice: radioValue("voice"),
+    patience: radioValue("patience"),
+    topics: [...document.querySelectorAll("#topic-editor .topic-row")].map((li) => ({
+      id: li.dataset.id,
+      title: li.querySelector(".t-title").value.trim(),
+      goal: li.querySelector(".t-goal").value.trim(),
+      enabled: li.querySelector(".t-on").checked,
+    })),
+  };
+}
+
+// the same checks the server makes - but with a clear message and the cursor in the right field
+function checkSettings(s) {
+  if (!s.agent_name) return ["Bitte einen Namen für die Agentin eingeben.", $("#set-name")];
+  const rows = [...document.querySelectorAll("#topic-editor .topic-row")];
+  const noTitle = s.topics.findIndex((t) => !t.title);
+  if (noTitle >= 0) return ["Jedes Thema braucht einen Titel.", rows[noTitle].querySelector(".t-title")];
+  if (!s.topics.some((t) => t.enabled)) return ["Mindestens ein Thema muss aktiv sein.", rows[0].querySelector(".t-on")];
+  return null;
+}
+
+function formMessage(text, kind = "") {
+  const el = $("#settings-msg");
+  el.textContent = text;
+  el.dataset.kind = kind;
+}
+
+$("#settings-form").addEventListener("change", updateFormHints);
+$("#settings-cancel").addEventListener("click", () => showView("call"));
+$("#settings-reset").addEventListener("click", () => {
+  fillSettingsForm(setup.defaults);
+  formMessage("Standard geladen – zum Übernehmen „Speichern“ klicken.");
+});
+$("#topic-add").addEventListener("click", () => {
+  const li = topicRow({ id: "custom-" + Date.now().toString(36), title: "", goal: "", enabled: true });
+  $("#topic-editor").appendChild(li);
+  updateFormHints();
+  li.querySelector(".t-title").focus();
+});
+$("#settings-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const s = readSettingsForm();
+  const problem = checkSettings(s);
+  if (problem) {
+    formMessage(problem[0], "error");
+    problem[1].focus();
+    return;
+  }
+  try {
+    const r = await api("/api/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s),
+    });
+    setup.current = r.settings;
+  } catch (err) {
+    formMessage("Speichern fehlgeschlagen (" + err.message + ").", "error");
+    return;
+  }
+  applySettingsToPage(setup.current);
+  showView("call");
+});
 
 // ---------- small UI helpers ----------
 function setStatus(state) {
@@ -445,7 +660,11 @@ function setButton(mode, label) {
   $("#call").dataset.mode = mode;
   $("#call").disabled = mode === "busy";
   $("#call-label").textContent = label;
-  $("#history-btn").disabled = mode !== "start";  // no history while a call runs: the live view must stay visible
+  // no history or settings while a call runs: the live view must stay visible, settings apply to the next call
+  for (const id of ["#history-btn", "#settings-btn", "#setup-change"]) {
+    const el = $(id);   // "#setup-change" sits on the start screen, which is gone once a call has started
+    if (el) el.disabled = mode !== "start";
+  }
 }
 
 function showError(text) {

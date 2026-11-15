@@ -12,15 +12,15 @@ Stand: 15.11.2026 · Präsentation: in etwa 2 Tagen (genaues Datum offen)
 | 2 Gesprächsführung | ✅ | Checkliste, einmal nachhaken, Hintergrund-Analyst, `save_result`-Tool, Auto-Ende (D15–D20) |
 | Robustheit (echtes Mikrofon, Mac) | ✅ | Versionsprüfung, Wächter, Denkpausen 3 s, Stimmen-Ausfall (D22–D24) |
 | 3 Speicherung + Verlauf | ✅ | SQLite (`calls` + `messages`), REST `/api/calls`, Verlaufsansicht mit Zeitstempeln, JSON-Notfallspeicher (D25–D27) |
-| 4 Einstellungen | ⏭ als Nächstes | Name, Ton, Sprache, Stimme, Fragenkatalog, Geduld (Pausenlänge) – Pflicht: mind. 2 |
-| 7 Tests + Demo | danach (Pflicht) | Kosten pro Gespräch, Demo-Skript, Generalprobe auf dem Mac |
+| 4 Einstellungen | ✅ | 6 Einstellungen (Name, Sie/Du, Sprache DE/EN, Stimme, Geduld, Fragenkatalog), in SQLite, geprüft (D28–D31) |
+| 7 Tests + Demo | ⏭ als Nächstes (Pflicht) | Kosten pro Gespräch, Demo-Skript, Generalprobe auf dem Mac |
 | 5 UI/UX | wenn Zeit | |
 | 6 Bonus | wenn Zeit | Websuche zum Startup, Export |
 
-Reihenfolge wegen der knappen Zeit: erst alle Pflicht-Anforderungen (4), dann Demo-Vorbereitung (7), Rest nur wenn Zeit bleibt.
+Reihenfolge wegen der knappen Zeit: alle Pflicht-Anforderungen sind erfüllt; jetzt Demo-Vorbereitung (7), Rest nur wenn Zeit bleibt.
 
-Tests: 44 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
-`--history-only` ohne API-Kosten) · Test mit echter Stimme auf dem Mac.
+Tests: 62 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
+`--history-only` ohne API-Kosten, `--english`, `--settings`) · Test mit echter Stimme auf dem Mac.
 
 ## 1. Ziel in einem Satz
 Ein Gründer spricht im Browser mit einem KI-Agenten, der ein strukturiertes Erstgespräch führt
@@ -75,7 +75,7 @@ unfuture_voice_agent/
     tts.py         TTS-Anbieter (Deepgram, ElevenLabs) hinter einer gemeinsamen Schnittstelle
     interview.py   Fragenkatalog, Gesprächsstand, Extraktor, Prompts
     storage.py     SQLite (Tabellen calls + messages), Verlauf lesen, JSON-Notfallspeicher
-    settings.py    Einstellungen laden/speichern
+    user_settings.py  Einstellungen prüfen (Pydantic), laden/speichern, in Settings fürs Gespräch umwandeln
   static/          index.html, app.js, styles.css, mic-worklet.js
   scripts/         bench_latency.py (Messungen)
   tests/

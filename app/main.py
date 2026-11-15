@@ -1,7 +1,9 @@
-"""Web server: serves the browser page, the history of past calls (REST /api/calls) and one WebSocket per call.
+"""Web server: serves the browser page, the history of past calls (REST /api/calls), the settings
+(REST /api/settings) and one WebSocket per call.
 
 Start:  .venv\\Scripts\\python -m uvicorn app.main:app --port 8000
 """
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -11,8 +13,8 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import storage
-from .config import APP_VERSION, ROOT, Settings
+from . import storage, user_settings
+from .config import APP_VERSION, ROOT
 from .session import CallSession
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)-5s %(message)s", datefmt="%H:%M:%S")
@@ -74,6 +76,23 @@ def calls_delete(call_id: int):
     return {"deleted": call_id}
 
 
+# ---------- settings (REST) ----------
+@app.get("/api/settings")
+def settings_get():
+    return {"settings": user_settings.load().model_dump(), "defaults": user_settings.UserSettings().model_dump()}
+
+
+@app.put("/api/settings")
+def settings_put(new: user_settings.UserSettings):
+    # FastAPI has already checked the body against UserSettings - invalid values never get here (HTTP 422)
+    user_settings.save(new)
+    log.info("settings saved: %s, %s, %s, voice %s, patience %s, %d topics", new.agent_name, new.language,
+             new.address, new.voice, new.patience, sum(t.enabled for t in new.topics))
+    return {"settings": new.model_dump()}
+
+
 @app.websocket("/ws")
 async def call(ws: WebSocket):
-    await CallSession(ws, ws.app.state.http, ws.app.state.claude, Settings()).run()
+    # every call starts with the settings saved at that moment; a running call keeps its settings
+    settings = user_settings.for_call(await asyncio.to_thread(user_settings.load))
+    await CallSession(ws, ws.app.state.http, ws.app.state.claude, settings).run()

@@ -413,3 +413,22 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Moment dazukommen, gehen nicht verloren. 6 neue Tests.
 - **Gemessen (Browser-Test):** „Wir sind zu dritt, ich als Informatiker und“ – 0,8 s Pause – „eine Gastronomin …“ →
   eine Nachricht, eine Sprechblase, Antwort auf den ganzen Satz.
+
+## D37 – Nicht auf Deepgrams Ende-Signal warten: nach 0,5 s ohne Wort „Finalize“ schicken · umgesetzt (15.11.2026)
+- **Befund (Noahs Log, Mac):** Antworten nach 4,0 und 4,7 s. Die Agentin selbst war schnell (Claude 0,9–1,0 s, Stimme
+  0,15 s); verloren ging die Zeit **vor** der Antwort: Deepgrams Ende-Signal kam 2,8 s (`utterance_end`, das schnelle
+  `speech_final` kam gar nicht) bzw. 3,7 s nach dem letzten Wort. In einem echten Raum erkennt Deepgrams Pausen-Erkennung
+  die Stille oft spät; seine Ergebnisse kommen außerdem nur etwa alle 1,2 s.
+- **Lösung:** Jedes Ergebnis sagt, bis zu welcher Sekunde Deepgram das Audio verarbeitet hat (`start + duration`) und
+  wo das letzte erkannte Wort endet. Hat Deepgram ≥ 0,5 s nach dem letzten Wort verarbeitet, ohne ein neues zu finden,
+  schickt die Session `{"type": "Finalize"}` – Deepgram liefert den endgültigen Text nach ~0,1 s (`from_finalize`), der
+  Turn endet. Einmal pro Pause. Ein Fehlalarm kostet nichts: Redet der Gründer weiter, greifen D35/D36.
+- **Gemessen** (Deepgram direkt, Rauschen, schnelles Ende-Signal abgeschaltet wie im lauten Raum): Turn-Ende 0,94 bzw.
+  1,21 s nach dem letzten Wort statt 1,89 bzw. 2,15 s (`UtteranceEnd`). Kommt das schnelle Signal rechtzeitig (~0,6 s),
+  ändert sich nichts (Browser-Test: Antworten 1,75–1,96 s).
+- **Verworfen:** eine eigene Lautstärke-Erkennung (Stille = deutlich leiser als das Raumrauschen). Bei leisem Rauschen
+  traf sie das Satzende nach ~0,5 s, bei lauterem Rauschen schlug sie **mitten im Satz** an (an Kommas) und verpasste das
+  Ende; jedes zu frühe Finalize zerschnitt den Satz und verschlechterte die Erkennung („Pilotkantinen“ →
+  „Pilotkanzleien“). Die Wort-Lücke stammt aus der Spracherkennung selbst und ist unabhängig vom Raumrauschen.
+- **Kompromiss:** Schneller als Deepgrams Ergebnis-Takt (~1,2 s) geht es so nicht; im schlechtesten Fall ~1,3 s Pause.
+  Für Produktion: ein Modell, das das Turn-Ende am Inhalt erkennt (Smart-Turn), oder ein Anbieter mit dichterem Takt.

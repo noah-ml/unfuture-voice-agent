@@ -93,3 +93,16 @@ async def test_once_the_agent_answers_a_new_founder_turn_starts():
     s._add_message("assistant", "Wer macht was?")
     assert s._record_founder_turn("Ich bin der CEO.") is False
     assert s.turn_no == 2 and s.messages[-1]["content"] == "Ich bin der CEO."
+
+
+def test_finalize_is_requested_once_per_pause_after_half_a_second_without_words():
+    from tests.test_turns import result
+    s = session()
+    s.turns.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.2)))
+    assert not s._should_finalize()                                    # only 0.3 s after the last word
+    s.turns.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.5)))   # Deepgram repeats the segment's text
+    assert s._should_finalize()                                        # 0.6 s processed without a new word
+    s.finalized_at = s.turns.heard_until
+    assert not s._should_finalize()                                    # already asked for this pause
+    s.turns.feed(result("Wir sind zu dritt und", end=3.0, window=(0.0, 3.6)))
+    assert s._should_finalize()                                        # new words, new pause -> ask again

@@ -1,9 +1,10 @@
 from app.stt import TurnAssembler
 
 
-def result(text, is_final=False, speech_final=False, end=None):
+def result(text, is_final=False, speech_final=False, end=None, window=(0.0, 0.0), from_finalize=False):
     words = [{"word": w, "start": 0.0, "end": end} for w in text.split()] if end is not None else []
-    return {"type": "Results", "is_final": is_final, "speech_final": speech_final,
+    return {"type": "Results", "is_final": is_final, "speech_final": speech_final, "from_finalize": from_finalize,
+            "start": window[0], "duration": window[1],
             "channel": {"alternatives": [{"transcript": text, "words": words}]}}
 
 
@@ -97,3 +98,19 @@ def test_nothing_happens_without_words():
 def test_voice_activity_is_reported_as_speech_started():
     events = TurnAssembler().feed({"type": "SpeechStarted", "timestamp": 4.2})
     assert [(e.kind, e.speech_end) for e in events] == [("speech_started", 4.2)]
+
+
+def test_quiet_after_words_is_processed_audio_after_the_last_recognised_word():
+    t = TurnAssembler()   # D37: Deepgram's own judgement of a pause, measured on its result windows
+    t.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.2)))           # interim: words up to 1.9 s
+    assert round(t.quiet_after_words(), 2) == 0.3 and t.has_pending_speech()
+    t.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 3.2)))          # same text, 1.3 s further processed
+    assert round(t.quiet_after_words(), 2) == 1.3
+
+
+def test_answer_to_finalize_ends_the_turn():
+    t = TurnAssembler()
+    t.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.2)))
+    events = t.feed(result("Wir sind zu dritt.", is_final=True, end=1.9, window=(0.0, 2.5), from_finalize=True))
+    assert [(e.kind, e.via, e.complete) for e in events] == [("turn_end", "finalize", True)]
+    assert not t.has_pending_speech()

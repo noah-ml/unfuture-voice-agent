@@ -31,6 +31,7 @@ log = logging.getLogger("call")
 
 BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
 WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
+FINALIZE_AFTER_S = 0.5   # Deepgram processed this much audio after the last word -> ask it for the final text now (D37)
 # Sentence without . ? ! -> the founder may be thinking: the answer is prepared at once but speaks only after
 # Settings.unfinished_silence_s of silence ("Geduld", 1-2 s, D35). The watchdog uses the same time if no end signal comes.
 
@@ -101,6 +102,7 @@ class CallSession:
         self.watchdog_task: asyncio.Task | None = None
         self.turn_no = 0
         self.turn_open = False            # last founder message may still grow (agent hasn't answered it yet, D36)
+        self.finalized_at = -1.0          # heard_until when we last sent Finalize (once per pause, D37)
         self.state = ""
 
     # ---------- lifecycle ----------
@@ -173,7 +175,14 @@ class CallSession:
     async def _stt_loop(self):
         try:
             async for msg in self.stt.messages():
-                for ev in self.turns.feed(msg):
+                events = self.turns.feed(msg)
+                if self._should_finalize():
+                    # Deepgram's own end signal is late (room noise, result cadence): ask for the final text now
+                    self.finalized_at = self.turns.heard_until
+                    log.info("pause of %.2f s after the last word - asked Deepgram to finalize",
+                             self.turns.quiet_after_words())
+                    await self.stt.finalize()
+                for ev in events:
                     if ev.kind == "speech_started":
                         # Voice activity only extends the silence timer. It must NOT discard an answer:
                         # with a real microphone, breathing and room noise trigger it (Mac test: +2 s per turn).
@@ -221,6 +230,13 @@ class CallSession:
         log.info("founder: %s%s%s", ev.text, "  [continued - same message]" if merged else "",
                  "" if ev.complete else "  [unfinished - answer prepared, held]")
         self.reply_task = asyncio.create_task(self._reply(metrics))
+
+    def _should_finalize(self) -> bool:
+        """Something was said that no turn_end covers, and Deepgram has already processed FINALIZE_AFTER_S of
+        audio after the last word without a new one: a real pause. Once per pause."""
+        return (self.final_task is None and self.turns.has_pending_speech()
+                and self.turns.quiet_after_words() >= FINALIZE_AFTER_S
+                and self.turns.heard_until != self.finalized_at)
 
     def _record_founder_turn(self, text: str) -> bool:
         """One founder turn = one message (D36), also when it arrives in pieces: if the agent hasn't answered

@@ -13,13 +13,14 @@ Stand: 15.11.2026 · Präsentation: in etwa 2 Tagen (genaues Datum offen)
 | Robustheit (echtes Mikrofon, Mac) | ✅ | Versionsprüfung, Wächter, Denkpausen 3 s, Stimmen-Ausfall (D22–D24) |
 | 3 Speicherung + Verlauf | ✅ | SQLite (`calls` + `messages`), REST `/api/calls`, Verlaufsansicht mit Zeitstempeln, JSON-Notfallspeicher (D25–D27) |
 | 4 Einstellungen | ✅ | 6 Einstellungen (Name, Sie/Du, Sprache DE/EN, Stimme, Geduld, Fragenkatalog), in SQLite, geprüft (D28–D31) |
-| 7 Tests + Demo | ⏭ als Nächstes (Pflicht) | Kosten pro Gespräch, Demo-Skript, Generalprobe auf dem Mac |
+| 7 Tests + Demo | ✅ Vorbereitung | Kosten gemessen (~$0,28–0,31 pro Gespräch), 2 komplette Interviews, Demo-Ablauf im Lernguide, `clean_history.py` (D32–D34) |
+| Generalprobe | ⏭ Noah auf dem Mac | Checkliste im Lernguide, Abschnitt „Demo“ |
 | 5 UI/UX | wenn Zeit | |
 | 6 Bonus | wenn Zeit | Websuche zum Startup, Export |
 
-Reihenfolge wegen der knappen Zeit: alle Pflicht-Anforderungen sind erfüllt; jetzt Demo-Vorbereitung (7), Rest nur wenn Zeit bleibt.
+Alle Pflicht-Anforderungen sind erfüllt, die Demo ist vorbereitet. Mit Restzeit: Export (6), Mikrofon-Pegel (5).
 
-Tests: 62 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
+Tests: 67 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
 `--history-only` ohne API-Kosten, `--english`, `--settings`) · Test mit echter Stimme auf dem Mac.
 
 ## 1. Ziel in einem Satz

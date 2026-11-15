@@ -30,6 +30,7 @@ async def _touch(http: aiohttp.ClientSession, url: str, headers: dict):
 
 class DeepgramTTS:
     URL = "https://api.deepgram.com/v1/speak"
+    provider = "deepgram"     # for the cost per call (usage.py)
 
     def __init__(self, http: aiohttp.ClientSession, settings: Settings):
         self.http = http
@@ -56,6 +57,7 @@ class DeepgramTTS:
 
 class ElevenLabsTTS:
     BASE = "https://api.elevenlabs.io"
+    provider = "elevenlabs"
 
     def __init__(self, http: aiohttp.ClientSession, settings: Settings):
         self.http = http

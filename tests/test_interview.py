@@ -84,3 +84,13 @@ def test_transcript_text_uses_names_and_skips_placeholder():
     msgs = [{"role": "user", "content": CALL_STARTED}, {"role": "assistant", "content": "Hallo!"},
             {"role": "user", "content": "Hi."}]
     assert transcript_text(msgs, "Mila") == "Mila: Hallo!\nGründer: Hi."
+
+
+def test_closed_vague_topic_shows_no_missing_info_so_it_is_not_asked_again():
+    iv = Interview()
+    iv.apply(update(market="vague", question=["market"]), agent_turns=1)
+    assert "Markt & Wettbewerb: vage – Notiz market (fehlt: Zahlen)" in iv.briefing(1)   # still open: hint shown
+    iv.apply(update(market="vague", question=["market"]), agent_turns=2)                # follow-up done -> closed
+    briefing = iv.briefing(2)
+    assert "Markt & Wettbewerb: vage, abgeschlossen (schon nachgehakt)" in briefing
+    assert "fehlt: Zahlen" not in briefing.split("## Deine Aufgabe")[0]                # no invitation to ask again

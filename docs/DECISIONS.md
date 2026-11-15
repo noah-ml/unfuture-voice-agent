@@ -344,3 +344,37 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Modell „nicht genannt“ geschrieben. Wieder: Was immer gelten muss, steht im Code.
 - **Test:** Gespräch mit „Lea“, Du, geduldig, ohne „Runde“, mit „Geschäftsmodell“ → Begrüßung und Fragen im Du,
   eigenes Thema in Checkliste und Ergebnis.
+
+## D32 – Kosten pro Gespräch: gemessen, nicht geschätzt · umgesetzt (15.11.2026)
+- **Was gezählt wird** (`app/usage.py`, `UsageMeter`): Claude-Tokens pro Zweck aus dem `usage`-Feld jeder Antwort
+  (Antworten = Haiku, Mitschreiben = Sonnet, Ergebnis = Sonnet), Sekunden Mikrofon-Audio an Deepgram, Zeichen an die
+  Stimme pro Anbieter. Auch abgebrochene Antworten (Unterbrechen) zählen: Der Stream liefert die Tokens bis dahin.
+- **Preise** (Preislisten vom 15.11.2026, USD): Haiku 5.5 $0,10 / $0,50 und Sonnet 5.5 $2 / $10 pro 1 Mio. Eingabe- /
+  Ausgabe-Tokens; Deepgram Nova-3 Streaming $0,0048/min (Aktionspreis, regulär $0,0077), Aura-2 $0,030 / 1000 Zeichen;
+  ElevenLabs v4 Turbo $0,04 / 1000 Zeichen (Gratisplan: 10.000 Zeichen inklusive).
+- **Gespeichert:** pro Gespräch `usage` (JSON) und `cost_usd` – zwei neue Spalten. Ältere Datenbanken (z. B. auf dem
+  Mac) bekommen sie beim Öffnen automatisch (`_migrate`: `ALTER TABLE … ADD COLUMN`, eine kleine Schema-Migration).
+- **Sichtbar:** Ergebnis-Karte („Kosten dieses Gesprächs ≈ …“, aufgeteilt) und Verlauf.
+- **Gemessen** (vollständiges simuliertes Interview, 19 Gründer-Antworten, 7 min 14 s, Stimme Deepgram): Antworten (Haiku, 19 Anfragen, 53.805 / 1.503 Tokens) $0,006 · Mitschreiben (Sonnet, 10 Anfragen, 27.433 / 6.050) $0,115 · Ergebnis (Sonnet, 1 Tool Call) $0,026 · Spracherkennung 7,2 min $0,035 · Stimme 3.300 Zeichen $0,099 → **$0,28 pro Gespräch** (≈ 3,9 Cent pro Minute); mit ElevenLabs Bella ≈ $0,31.
+- **Erkenntnis:** Das schnelle Modell ist fast gratis (2 %); den größten Teil kosten das Mitschreiben mit Sonnet (41 %) und die Stimme (35 %). Nächste Hebel: Prompt-Caching für den wachsenden Verlauf beim Analysten, den Analysten seltener laufen lassen. **Wichtig für die Demo:** Der ElevenLabs-Gratisplan (10.000 Zeichen pro Monat) reicht nur für rund drei ganze Gespräche – Guthaben vorher prüfen, sonst spricht die Ersatzstimme.
+- **Kompromiss:** Die Kosten des simulierten Gründers (Test-Werkzeug) zählen nicht mit; ein Fallback-Modell nach einer
+  Ablehnung würde mit Sonnet-Preisen gerechnet.
+
+## D33 – Demo-Vorbereitung · umgesetzt (15.11.2026)
+- **Vollständiger Test des automatischen Endes** (`scripts/e2e_call.py`) nach Phase 3 und 4: Lauf 1 endete automatisch nach 7 min 14 s (`completed`), 12 Antworten, Median 1,82 s, 10 von 12 unter 2 s, $0,28 – und fand Fehler D34. Lauf 2 (nach der Korrektur): Antworten 1,42–2,40 s (Median 1,65 s). Mittendrin fiel das Internet dieses PCs rund 20 Sekunden aus (DNS): Antworten scheiterten, der Wächter versuchte es im Sekundentakt erneut, danach lief das Gespräch weiter (eine Antwort nach 21 s). Das Testskript brach danach wegen Zeitüberschreitung ab – das Gespräch wurde trotzdem gespeichert („Verbindung getrennt“, $0,21). Ein unfreiwilliger, aber guter Test für D22 (Wächter) und D20/D26 (nichts geht verloren).
+- **Demo-Ablauf, Spickzettel und Plan B** stehen im (privaten) Lernguide, Abschnitt „Demo“.
+- **`scripts/clean_history.py [--keep N]`:** sichert die Datenbank (SQLite-Backup, auch bei laufendem Server
+  konsistent) und löscht alte Testgespräche; Einstellungen bleiben. Damit zeigt der Verlauf in der Demo nur echte
+  Gespräche statt „Green Newb“ und „Greenhouse“.
+
+## D34 – Abgeschlossene Themen zeigen nicht mehr, was fehlt · umgesetzt (15.11.2026)
+- **Befund (Lauf 1):** dritte Frage zum Markt („Eine Frage noch zum Markt: Wie groß ist das Marktvolumen …?“), obwohl
+  Markt nach Frage und Nachfrage abgeschlossen war und auf der Tabu-Liste stand.
+- **Ursache:** Der Gesprächsstand im Briefing zeigte bei dem abgeschlossenen Thema noch „(fehlt: Marktvolumen …)“ –
+  zwei widersprüchliche Signale im selben Prompt; Haiku folgte dem konkreteren.
+- **Lösung:** Abgeschlossene, nicht geklärte Themen stehen als „vage, abgeschlossen (schon nachgehakt)“ ohne „fehlt“.
+  Was fehlt, landet weiterhin in den offenen Punkten des Ergebnisses. Unit-Test dazu.
+- **Lauf 2:** Markt nur einmal gefragt. Die „3“ bei Traktion war keine Wiederholung: Die Frage nach dem Preismodell im
+  Verhältnis zu den Absichtserklärungen berührte Markt und Traktion und zählt für beide (Kompromiss aus D15).
+- **Lehre:** Bricht ein Modell eine Regel, zuerst im eigenen Prompt nach dem Widerspruch suchen, statt die Regel lauter
+  zu formulieren.

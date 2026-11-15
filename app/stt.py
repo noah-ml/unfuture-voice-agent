@@ -41,7 +41,10 @@ class TurnAssembler:
     def __init__(self):
         self.parts: list[str] = []
         self.covered = 0           # how many of `parts` the last turn_end already contained
-        self.last_word_end = 0.0
+        self.interim = ""          # latest not-yet-final text (Deepgram may still change it)
+        self.last_word_end = 0.0   # audio time where the last FINAL word ended (for the latency measurement)
+        self.heard_until = 0.0     # audio time where the last recognised word ended (interim or final)
+        self.processed_until = 0.0 # audio time up to which Deepgram has processed (start + duration of a result)
 
     def feed(self, msg: dict) -> list[TurnEvent]:
         kind = msg.get("type")
@@ -53,19 +56,35 @@ class TurnAssembler:
             return []
         alt = msg["channel"]["alternatives"][0]
         text = alt.get("transcript", "").strip()
-        if not msg.get("is_final"):
+        words = alt.get("words") or []
+        if words:
+            self.heard_until = max(self.heard_until, words[-1]["end"])
+        self.processed_until = max(self.processed_until, msg.get("start", 0.0) + msg.get("duration", 0.0))
+        if not msg.get("is_final") and not msg.get("from_finalize"):
+            self.interim = text
             return [TurnEvent("interim", " ".join(self.parts + [text]))] if text else []
+        self.interim = ""
         if text:
             self.parts.append(text)   # after a turn_end: the founder goes on, the turn is extended
-            words = alt.get("words") or []
             if words:
                 self.last_word_end = words[-1]["end"]
+        if msg.get("from_finalize") and self.parts:      # answer to our Finalize request (D37)
+            return self._close(self.last_word_end, "finalize")
         if msg.get("speech_final") and self.parts:
             return self._close(self.last_word_end, "speech_final")
         return [TurnEvent("interim", " ".join(self.parts))] if text else []
 
     def finished_sentence(self) -> bool:
         return bool(self.parts) and self.parts[-1].endswith((".", "?", "!", "…"))
+
+    def quiet_after_words(self) -> float:
+        """Seconds of audio Deepgram has processed after the last recognised word - a pause by the
+        speech recogniser's own judgement, independent of room noise (D37)."""
+        return self.processed_until - self.heard_until
+
+    def has_pending_speech(self) -> bool:
+        """Something was said that no turn_end covers yet - final pieces or live text."""
+        return self.has_open_words() or bool(self.interim)
 
     def has_open_words(self) -> bool:
         """Words that no turn_end covers yet (the watchdog closes them if Deepgram sends no end signal)."""
@@ -117,6 +136,12 @@ class DeepgramSTT:
         self.ws = await self.http.ws_connect(f"{self.URL}?{urlencode(params)}",
                                              headers={"Authorization": f"Token {DEEPGRAM_API_KEY}"},
                                              heartbeat=20)
+
+    async def finalize(self):
+        """Ask Deepgram to process its buffered audio now and send the final text (Results with from_finalize).
+        Not guaranteed to answer if there is hardly any audio; the connection stays open."""
+        if self.ws is not None and not self.ws.closed:
+            await self.ws.send_str(json.dumps({"type": "Finalize"}))
 
     async def send_audio(self, pcm: bytes):
         if self.ws is not None and not self.ws.closed:

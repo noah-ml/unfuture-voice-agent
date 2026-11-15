@@ -378,3 +378,24 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Verhältnis zu den Absichtserklärungen berührte Markt und Traktion und zählt für beide (Kompromiss aus D15).
 - **Lehre:** Bricht ein Modell eine Regel, zuerst im eigenen Prompt nach dem Widerspruch suchen, statt die Regel lauter
   zu formulieren.
+
+## D35 – Antwort schon vorbereiten, während der Gründer vielleicht nur nachdenkt · umgesetzt (15.11.2026)
+- **Befund (Noah, Mac):** Antworten über 4 s. Ursache war D23: Nach einem Satz ohne . ? ! wurde der Turn erst nach
+  3 s Stille geschlossen – und erst *dann* begann Claude mit der Antwort (+ ~1,2 s). Das verletzt die Anforderung
+  (Antwort nach höchstens 1–2 s). Mit echter Stimme fehlt das Satzzeichen am Ende offenbar oft.
+- **Lösung (Noahs Idee):** Jede kurze Pause beendet den Turn – auch nach einem unvollständigen Satz, dann markiert als
+  `complete=False`. Die Antwort wird **sofort** vorbereitet (Claude + Stimme). Nur ihr erster Ton wartet, bis seit dem
+  letzten Wort `unfinished_silence_s` Stille herrscht (normal 1,5 s; zügig 1,0; geduldig 2,0). Redet der Gründer vorher
+  weiter, wird die vorbereitete Antwort leise verworfen (Mechanismus aus D19) – niemand hört etwas.
+- **Gemessen (Browser-Test mit Denkpausen):** „… ich als Informatiker und“ – 0,8 s Pause – weiter: Antwort vorbereitet,
+  verworfen, keine Unterbrechung; Antwort auf den ganzen Satz nach 1,64 s. „… in Spitälern, und“ – dann Stille:
+  Antwort nach 1,82 s (vorher ≈ 4,3 s). Weil die Vorbereitung selbst ~1,5–1,8 s dauert, muss meist gar nicht gewartet
+  werden.
+- **Kompromiss:** Eine Denkpause von mehr als ~1,5–1,8 s mitten im Satz wird jetzt beantwortet – redet der Gründer
+  dann weiter, unterbricht er die Agentin (Barge-in ab 2 Wörtern) und sie antwortet danach auf alles. Lieber gelegentlich
+  ein kurzes Überlappen als jedes Mal 4 s Stille. Wer mehr Geduld will: Einstellung „geduldig“ (2 s).
+- **Für Produktion:** ein Modell, das das Turn-Ende am Inhalt erkennt (z. B. Deepgram Flux mit „eager end of turn“ oder
+  ein Smart-Turn-Modell) statt nur an Pausen und Satzzeichen.
+- **Sichtbar:** Die Latenz-Zeile zeigt „Warten auf Satzende“, wenn gehalten wurde; das Terminal-Log markiert
+  unvollständige Sätze mit „[unfinished - answer prepared, held]“. D23 („3 s Denkpause“) ist damit abgelöst; die
+  Geduld-Stufen aus D30 sind jetzt 1,0 / 1,5 / 2,0 s.

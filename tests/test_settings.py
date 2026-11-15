@@ -16,7 +16,7 @@ def temp_storage(tmp_path, monkeypatch):
 def test_defaults_are_the_standard_setup():
     s = user_settings.for_call(user_settings.UserSettings())
     assert (s.agent_name, s.language, s.address, s.tts_provider) == ("Mila", "de", "sie", "elevenlabs")
-    assert (s.endpointing_ms, s.unfinished_silence_s) == (300, 3.0)
+    assert (s.endpointing_ms, s.unfinished_silence_s) == (300, 1.5)
     assert [t["id"] for t in s.topics] == [t.id for t in DEFAULT_TOPICS]
 
 
@@ -49,7 +49,7 @@ def test_broken_stored_settings_fall_back_to_defaults():
 
 def test_patience_and_language_change_the_call_settings():
     s = user_settings.for_call(user_settings.UserSettings(patience="patient", language="en", voice="deepgram"))
-    assert (s.endpointing_ms, s.utterance_end_ms, s.unfinished_silence_s) == (600, 1500, 4.5)
+    assert (s.endpointing_ms, s.utterance_end_ms, s.unfinished_silence_s) == (600, 1500, 2.0)
     assert (s.language, s.tts_provider, s.deepgram_voice) == ("en", "deepgram", "aura-2-thalia-en")
 
 

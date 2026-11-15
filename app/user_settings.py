@@ -19,11 +19,12 @@ from .interview import DEFAULT_TOPICS
 
 log = logging.getLogger("settings")
 
-# "Geduld": how long the agent waits before it answers (D30). Deepgram's utterance_end_ms must be >= 1000.
+# "Geduld": how long the agent waits before it answers (D30, D35). Deepgram's utterance_end_ms must be >= 1000.
+# unfinished_silence_s: after a sentence without . ? ! the prepared answer waits this long for silence.
 PATIENCE = {
-    "fast":    {"endpointing_ms": 250, "utterance_end_ms": 1000, "unfinished_silence_s": 2.0},
-    "normal":  {"endpointing_ms": 300, "utterance_end_ms": 1000, "unfinished_silence_s": 3.0},
-    "patient": {"endpointing_ms": 600, "utterance_end_ms": 1500, "unfinished_silence_s": 4.5},
+    "fast":    {"endpointing_ms": 250, "utterance_end_ms": 1000, "unfinished_silence_s": 1.0},
+    "normal":  {"endpointing_ms": 300, "utterance_end_ms": 1000, "unfinished_silence_s": 1.5},
+    "patient": {"endpointing_ms": 600, "utterance_end_ms": 1500, "unfinished_silence_s": 2.0},
 }
 DEEPGRAM_VOICE = {"de": "aura-2-elara-de", "en": "aura-2-thalia-en"}   # voice of the Deepgram option / fallback
 MAX_TOPICS = 10

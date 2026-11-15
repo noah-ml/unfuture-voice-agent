@@ -52,7 +52,7 @@ bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctr
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest                # 67 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen, Kosten
+.venv\Scripts\python -m pytest                # 70 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen, Kosten
 .venv\Scripts\python scripts\e2e_call.py      # komplettes simuliertes Interview gegen den laufenden Server
 .venv\Scripts\python scripts\browser_test.py  # echter Chrome mit Fake-Mikrofon: Seite, Checkliste, Stopp, Verlauf, Screenshots
 .venv\Scripts\python scripts\browser_test.py --history-only  # nur die Verlaufsansicht (ohne Gespräch, ohne API-Kosten)
@@ -81,4 +81,4 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 | `app/usage.py` | Verbrauch pro Gespräch messen (Tokens, Audio-Sekunden, Zeichen) und Kosten ausrechnen |
 | `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte, Verlauf, Einstellungen |
 | `scripts/` | Messungen (Latenz, Stimmen, Tempo), End-to-End- und Browser-Test, Mac-Paket, Verlauf aufräumen |
-| `docs/` | Plan und Entscheidungslog (D1–D34) |
+| `docs/` | Plan und Entscheidungslog (D1–D35) |

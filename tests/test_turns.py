@@ -21,22 +21,33 @@ def test_speech_final_ends_the_turn_with_all_final_pieces():
         ("turn_end", "Wir sind Greenloop. Aus Zürich.", 2.5)]
 
 
-def test_pause_after_unfinished_sentence_does_not_end_the_turn():
-    t = TurnAssembler()
+def test_pause_after_unfinished_sentence_ends_the_turn_marked_incomplete():
+    t = TurnAssembler()   # D35: answer is prepared at once, the session holds its sound until longer silence
     events = t.feed(result("meine Mitgründerin kommt aus der Gast", is_final=True, speech_final=True, end=2.0))
-    assert [e.kind for e in events] == ["interim"]           # no period -> keep listening
+    assert [(e.kind, e.text, e.complete) for e in events] == [
+        ("turn_end", "meine Mitgründerin kommt aus der Gast", False)]
     events = t.feed(result("Gastronomie.", is_final=True, speech_final=True, end=3.1))
-    assert [(e.kind, e.text) for e in events] == [
-        ("turn_end", "meine Mitgründerin kommt aus der Gast Gastronomie.")]
+    assert [(e.kind, e.text, e.complete) for e in events] == [("turn_end", "Gastronomie.", True)]
 
 
-def test_utterance_end_does_not_close_an_unfinished_sentence():
-    t = TurnAssembler()   # Mac test: "... ich bringe Erfahrung in" (thinking pause) "Computer Science."
-    t.feed(result("ich bringe Erfahrung in", is_final=True, speech_final=True, end=1.0))
-    assert t.feed({"type": "UtteranceEnd", "last_word_end": 1.0}) == []
-    assert t.parts == ["ich bringe Erfahrung in"]          # kept; the watchdog decides after 3 s
-    events = t.feed(result("Computer Science.", is_final=True, speech_final=True, end=4.0))
-    assert [(e.kind, e.text) for e in events] == [("turn_end", "ich bringe Erfahrung in Computer Science.")]
+def test_finished_sentence_is_complete():
+    t = TurnAssembler()
+    events = t.feed(result("Wir sind zu dritt.", is_final=True, speech_final=True, end=1.0))
+    assert [(e.kind, e.complete, e.via) for e in events] == [("turn_end", True, "speech_final")]
+
+
+def test_utterance_end_closes_an_unfinished_sentence_as_incomplete():
+    t = TurnAssembler()   # Mac test: "... ich bringe Erfahrung in" (thinking pause) - no speech_final came
+    t.feed(result("ich bringe Erfahrung in", is_final=True, end=1.0))
+    events = t.feed({"type": "UtteranceEnd", "last_word_end": 1.0})
+    assert [(e.kind, e.text, e.complete, e.via) for e in events] == [
+        ("turn_end", "ich bringe Erfahrung in", False, "utterance_end")]
+
+
+def test_watchdog_close_counts_as_complete():
+    t = TurnAssembler()   # it has already waited long enough
+    t.feed(result("und dann haben wir", is_final=True, end=1.0))
+    assert [(e.via, e.complete) for e in t.force_close()] == [("watchdog", True)]
 
 
 def test_utterance_end_closes_a_turn_when_speech_final_never_came():

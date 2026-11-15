@@ -1,3 +1,5 @@
+import pytest
+
 from app.config import Settings
 from app.session import WATCHDOG_SILENCE_S, CallSession
 
@@ -39,18 +41,35 @@ def test_words_without_end_signal_get_closed():
     assert [(e.kind, e.text, e.via) for e in events] == [("turn_end", "und dann haben wir", "watchdog")]
 
 
-def test_unfinished_sentence_gets_a_longer_thinking_pause():
+def test_words_without_any_end_signal_are_closed_after_the_thinking_pause():
     s = session()
     s.turns.parts = ["und ich bringe Erfahrung in"]
-    assert s._watchdog_action(100.0 + WATCHDOG_SILENCE_S + 0.5) is None     # 2.5 s: still waiting
+    assert s._watchdog_action(100.0 + s.s.unfinished_silence_s - 0.1) is None
     assert s._watchdog_action(100.0 + s.s.unfinished_silence_s + 0.1) == "close_turn"
 
 
 def test_patient_setting_waits_longer_for_unfinished_sentences():
-    s = session(unfinished_silence_s=4.5)             # "Geduld: geduldig"
+    s = session(unfinished_silence_s=2.0)             # "Geduld: geduldig"
     s.turns.parts = ["und ich bringe Erfahrung in"]
-    assert s._watchdog_action(100.0 + 4.0) is None
-    assert s._watchdog_action(100.0 + 4.6) == "close_turn"
+    assert s._watchdog_action(100.0 + 1.6) is None
+    assert s._watchdog_action(100.0 + 2.1) == "close_turn"
+
+
+@pytest.mark.asyncio
+async def test_unfinished_sentence_answer_is_held_until_the_silence_is_long_enough():
+    import time
+    s = session(unfinished_silence_s=0.3)
+    now = time.perf_counter()
+    held = {"speech_end": now - 0.1, "hold_s": 0.3}           # last word 0.1 s ago -> wait ~0.2 s
+    await s._hold_until_released(held)
+    assert 0.15 < held["held"] < 0.25
+    assert time.perf_counter() - now >= 0.18
+    late = {"speech_end": time.perf_counter() - 1.0, "hold_s": 0.3}   # silence already long enough
+    await s._hold_until_released(late)
+    assert "held" not in late
+    complete = {"speech_end": time.perf_counter(), "hold_s": 0.0}     # finished sentence: never held
+    await s._hold_until_released(complete)
+    assert "held" not in complete
 
 
 def test_nothing_to_do_at_the_very_start():

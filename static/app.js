@@ -217,7 +217,8 @@ function showAgent(sentence, turn) {
 
 function showLatency(ev) {
   const s = (x) => x.toFixed(2).replace(".", ",") + " s";
-  const parts = `Pause ${s(ev.endpointing)} · Claude ${s(ev.llm)} · Stimme ${s(ev.tts)}`;
+  let parts = `Pause ${s(ev.endpointing)} · Claude ${s(ev.llm)} · Stimme ${s(ev.tts)}`;
+  if (ev.held > 0.05) parts += ` · Warten auf Satzende ${s(ev.held)}`;   // unfinished sentence (D35)
   $("#latency").hidden = false;
   $("#lat-total").textContent = s(ev.total);
   $("#lat-parts").textContent = `(${parts})`;
@@ -479,10 +480,10 @@ function costLine(cost) {
 const LANGUAGE_NAME = { de: "Deutsch", en: "English" };
 const PATIENCE_NAME = { fast: "zügig", normal: "normal", patient: "geduldig" };
 const PATIENCE_HINT = {
-  fast: "Antwortet nach 0,25 s Pause; mitten im Satz wartet sie 2 s. Am schnellsten – fällt aber eher ins Wort.",
-  normal: "Antwortet nach 0,3 s Pause; mitten im Satz („… und ich bringe Erfahrung in“) wartet sie 3 s.",
-  patient: "Antwortet nach 0,6 s Pause; mitten im Satz wartet sie 4,5 s. Für Gründer, die beim Sprechen nachdenken – " +
-           "jede Antwort kommt dafür etwa 0,3 s später.",
+  fast: "Antwortet nach 0,25 s Pause; mitten im Satz spricht sie nach 1 s Stille. Am schnellsten – fällt aber eher ins Wort.",
+  normal: "Antwortet nach 0,3 s Pause; mitten im Satz („… und ich bringe Erfahrung in“) spricht sie nach 1,5 s Stille.",
+  patient: "Antwortet nach 0,6 s Pause; mitten im Satz spricht sie nach 2 s Stille. Für Gründer, die beim Sprechen " +
+           "nachdenken – jede Antwort kommt dafür etwas später.",
 };
 const DEEPGRAM_NAME = { de: "Elara", en: "Thalia" };
 const MAX_TOPICS = 10;

@@ -97,10 +97,15 @@ class Interview:
         lines = ["## Gesprächsstand (deine Notizen – die allerletzte Antwort ist evtl. noch nicht eingetragen)"]
         for t in self.topics:
             s = self.state[t.id]
+            closed = self.closed(t.id)
             line = f"- {t.title}: {STATUS_LABEL[s.status]}"
+            if closed and s.status != "clear":
+                line += ", abgeschlossen (schon nachgehakt)"
             if s.notes:
                 line += f" – {s.notes}"
-            if s.status == "vague" and s.missing:
+            # what is missing only for topics that may still be asked: a "(fehlt: ...)" on a closed topic made
+            # Haiku ask a third time despite the taboo list (full test 15.11.2026, D34)
+            if s.status == "vague" and s.missing and not closed:
                 line += f" (fehlt: {s.missing})"
             lines.append(line)
         lines += ["", "## Deine Aufgabe für diese Antwort"]

@@ -25,6 +25,7 @@ from .prompts import CALL_STARTED, greeting, system_prompt
 from .storage import save_call
 from .stt import DeepgramSTT, TurnAssembler, TurnEvent
 from .tts import DeepgramTTS, TempoStretcher, make_tts
+from .usage import UsageMeter
 
 log = logging.getLogger("call")
 
@@ -81,6 +82,7 @@ class CallSession:
         self.messages: list[dict] = [{"role": "user", "content": CALL_STARTED}]  # what Claude sees
         self.transcript: list[dict] = []   # what we store: who said what, when
         self.latencies: list[dict] = []
+        self.usage = UsageMeter()          # tokens, audio seconds, characters -> cost of this call (D32)
         self.started_at = _now()
         self.send_lock = asyncio.Lock()
         self.reply_task: asyncio.Task | None = None
@@ -228,9 +230,10 @@ class CallSession:
         if closing and self.result_task is None:
             # Goodbye takes ~10 s to speak; the result (~7 s) is built in parallel, so nobody waits at the end.
             self.result_task = asyncio.create_task(
-                save_result(self.claude, self.s, self.interview, list(self.messages)))
+                save_result(self.claude, self.s, self.interview, list(self.messages), self.usage))
         prompt = system_prompt(self.s, self.interview.briefing(self.turn_no))
-        sentences = stream_sentences(self.claude, self.s, prompt, list(self.messages), metrics)
+        sentences = stream_sentences(self.claude, self.s, prompt, list(self.messages), metrics,
+                                     on_usage=lambda model, u: self.usage.add_claude("reply", model, u))
         await self._speak(sentences, metrics)
         if closing and self.finish_task is None:  # goodbye was spoken completely (not interrupted)
             self.finish_task = asyncio.create_task(self._finish_call())
@@ -303,6 +306,7 @@ class CallSession:
         tts_start = time.perf_counter()
         stretcher = TempoStretcher(self.tts.stretch)
         started = False
+        self.usage.add_tts(getattr(self.tts, "provider", "elevenlabs"), sentence)   # billed per character, per request
         async for chunk in self.tts.stream(sentence, previous):
             pcm = stretcher.feed(chunk)
             if not pcm:
@@ -351,7 +355,7 @@ class CallSession:
             snapshot = list(self.messages)
             agent_turns = sum(1 for m in snapshot if m["role"] == "assistant")
             try:
-                update = await analyze(self.claude, self.s, self.interview, snapshot)
+                update = await analyze(self.claude, self.s, self.interview, snapshot, self.usage)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -391,7 +395,7 @@ class CallSession:
         result = None
         if self.turn_no > 0:
             task = self.result_task or asyncio.create_task(
-                save_result(self.claude, self.s, self.interview, list(self.messages)))
+                save_result(self.claude, self.s, self.interview, list(self.messages), self.usage))
             try:
                 result = await asyncio.wait_for(task, timeout=30)
             except Exception:
@@ -405,11 +409,18 @@ class CallSession:
             "interview": self.interview.snapshot(),
             "result": result,
             "latencies": self.latencies,
+            "usage": self._usage_summary(),
         }
         # SQLite is blocking: run it in a worker thread so the event loop (audio, other calls) never waits
         call_id = await asyncio.to_thread(save_call, record)
         log.info("call stored: %s", f"id {call_id}" if call_id else "JSON fallback (database failed)")
-        await self._send({"type": "result", "result": result, "call_id": call_id, **self.interview.snapshot()})
+        await self._send({"type": "result", "result": result, "call_id": call_id, "cost": record["usage"]["cost_usd"],
+                          **self.interview.snapshot()})
+        log.info("cost: %s", record["usage"]["cost_usd"])
+
+    def _usage_summary(self) -> dict:
+        self.usage.stt_seconds = self.clock.samples / MIC_SAMPLE_RATE   # all microphone audio sent to Deepgram
+        return self.usage.summary()
 
     # ---------- interruptions ----------
     def _replying(self) -> bool:

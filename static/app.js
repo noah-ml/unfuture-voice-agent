@@ -135,7 +135,7 @@ function onEvent(ev) {
     case "agent": showAgent(ev.text, ev.turn); break;
     case "latency": showLatency(ev); break;
     case "state": renderTopics(ev.topics); break;
-    case "result": renderTopics(ev.topics); showResult(ev.result, ev.call_id); break;
+    case "result": renderTopics(ev.topics); showResult(ev.result, ev.call_id, ev.cost); break;
     case "interrupt":
       stopPlayback();
       if (call.agentMsg) call.agentMsg.classList.add("cut");
@@ -257,8 +257,9 @@ const RESULT_FIELDS = [
 const NO_VALUE = new Set(["", "keine", "Keine", "keine."]);   // e.g. "Weitere Themen" when there were none
 
 // live: result card at the end of the call, with a link to the stored call in the history
-function showResult(result, callId) {
+function showResult(result, callId, cost) {
   const card = buildResultCard(result, result ? `Ergebnis gespeichert: ${result.startup}` : "Kein Ergebnis");
+  if (cost) card.appendChild(costLine(cost));
   if (callId) {
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -388,6 +389,7 @@ async function openCall(id) {
                  `${c.topics_clear}/${c.topics_total} Themen geklärt`];
   if (c.avg_latency != null) facts.push(`Antwortzeit Ø ${sec(c.avg_latency)} · max ${sec(c.max_latency)}`);
   if (c.settings) facts.push(callSettingsText(c.settings));   // which settings this call ran with
+  if (c.cost_usd != null) facts.push(`Kosten ≈ ${costText(c.cost_usd)}`);
   for (const text of facts) {
     const chip = document.createElement("span");
     chip.className = "chip";
@@ -415,6 +417,7 @@ async function openCall(id) {
 
   const detail = $("#call-detail");
   detail.replaceChildren(head, stats, buildResultCard(c.result, "Ergebnis"), body);
+  if (c.usage && c.usage.cost_usd) stats.after(costLine(c.usage.cost_usd));
   detail.scrollTop = 0;
 }
 
@@ -454,6 +457,22 @@ async function api(url, options) {
     throw new Error(`Fehler ${r.status}${detail ? ": " + detail : ""}`);
   }
   return r.json();
+}
+
+// ---------- cost of a call (measured on the server: tokens, audio seconds, characters) ----------
+const COST_PARTS = [["reply", "Antworten"], ["analyst", "Mitschreiben"], ["result", "Ergebnis"],
+                    ["stt", "Spracherkennung"], ["tts", "Stimme"]];
+
+function costText(usd) {
+  return usd < 0.1 ? `${(usd * 100).toFixed(1).replace(".", ",")} US-Cent` : `${usd.toFixed(2).replace(".", ",")} USD`;
+}
+
+function costLine(cost) {
+  const p = document.createElement("p");
+  p.className = "hint cost";
+  const parts = COST_PARTS.filter(([key]) => cost[key]).map(([key, label]) => `${label} ${costText(cost[key])}`);
+  p.textContent = `Kosten dieses Gesprächs ≈ ${costText(cost.total)} (${parts.join(" · ")})`;
+  return p;
 }
 
 // ---------- settings (saved on the server, apply from the next call on) ----------

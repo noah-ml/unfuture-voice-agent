@@ -88,3 +88,13 @@ def test_database_failure_falls_back_to_json_and_is_imported_later(monkeypatch):
     monkeypatch.setattr(storage, "_insert", real_insert)
     assert storage.import_json_calls() == 1                      # next server start picks it up
     assert storage.list_calls()[0]["startup"] == "Greenloop"
+
+
+def test_clean_history_keeps_the_newest_and_backs_up_first(tmp_path):
+    for hour in ("10", "11", "12"):
+        storage.save_call(record(started=f"2026-11-14T{hour}:09:30+01:00", startup=f"S{hour}"))
+    copy = storage.backup(tmp_path / "backups" / "copy.db")
+    assert storage.delete_calls(keep_newest=1) == 2
+    assert [c["startup"] for c in storage.list_calls()] == ["S12"]
+    with sqlite3.connect(copy) as con:                       # the backup still has all three
+        assert con.execute("SELECT COUNT(*) FROM calls").fetchone()[0] == 3

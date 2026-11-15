@@ -19,6 +19,12 @@ Ergebnis). Knopf „Verlauf“ zeigt alle vergangenen Gespräche mit Transkript,
 (ElevenLabs Bella / Deepgram), Geduld (zügig/normal/geduldig) und Fragenkatalog (Themen an/aus, ändern, eigene
 Themen). Gespeichert auf dem Server, gelten ab dem nächsten Gespräch.
 
+**Kosten:** Jedes Gespräch misst, was es verbraucht (Claude-Tokens pro Zweck, Sekunden Spracherkennung, Zeichen
+für die Stimme) und rechnet die Kosten aus – sichtbar auf der Ergebnis-Karte und im Verlauf.
+
+**Vor einer Demo:** `scripts/clean_history.py [--keep N]` sichert die Datenbank und löscht alte Testgespräche
+(Einstellungen bleiben).
+
 ## Starten
 
 1. Python 3.10+ und die Abhängigkeiten:
@@ -46,7 +52,7 @@ bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctr
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest                # 62 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen
+.venv\Scripts\python -m pytest                # 67 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen, Kosten
 .venv\Scripts\python scripts\e2e_call.py      # komplettes simuliertes Interview gegen den laufenden Server
 .venv\Scripts\python scripts\browser_test.py  # echter Chrome mit Fake-Mikrofon: Seite, Checkliste, Stopp, Verlauf, Screenshots
 .venv\Scripts\python scripts\browser_test.py --history-only  # nur die Verlaufsansicht (ohne Gespräch, ohne API-Kosten)
@@ -72,6 +78,7 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 | `app/prompts.py` | Regeln für die sprechende Agentin, Begrüßung |
 | `app/storage.py` | SQLite: Gespräche + Nachrichten speichern, Verlauf lesen/löschen, Einstellungen, JSON-Notfallspeicher |
 | `app/user_settings.py` | Einstellungen: prüfen (Pydantic), laden/speichern, in die Settings eines Gesprächs umwandeln |
+| `app/usage.py` | Verbrauch pro Gespräch messen (Tokens, Audio-Sekunden, Zeichen) und Kosten ausrechnen |
 | `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte, Verlauf, Einstellungen |
-| `scripts/` | Messungen (Latenz, Stimmen, Tempo) und End-to-End-Test |
-| `docs/` | Plan und Entscheidungslog (D1–D31) |
+| `scripts/` | Messungen (Latenz, Stimmen, Tempo), End-to-End- und Browser-Test, Mac-Paket, Verlauf aufräumen |
+| `docs/` | Plan und Entscheidungslog (D1–D34) |

@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS calls (
     settings      TEXT NOT NULL,          -- JSON
     interview     TEXT NOT NULL,          -- JSON: checklist at the end of the call
     result        TEXT,                   -- JSON: save_result tool output; NULL if the call was too short
-    latencies     TEXT NOT NULL           -- JSON: per-turn latency breakdown
+    latencies     TEXT NOT NULL,          -- JSON: per-turn latency breakdown
+    usage         TEXT,                   -- JSON: tokens, audio seconds, characters (Phase 7)
+    cost_usd      REAL                    -- cost of the call in USD (Phase 7)
 );
 CREATE INDEX IF NOT EXISTS calls_by_start ON calls(started_at);
 CREATE TABLE IF NOT EXISTS messages (
@@ -55,6 +57,19 @@ CREATE TABLE IF NOT EXISTS settings (
 """
 
 
+# Columns added after the table first existed. CREATE TABLE IF NOT EXISTS does not change an existing table,
+# so a database from an older version (e.g. on the Mac) gets them added here - a tiny schema migration.
+MIGRATIONS = [("calls", "usage", "TEXT"), ("calls", "cost_usd", "REAL")]
+
+
+def _migrate(con: sqlite3.Connection):
+    for table, column, kind in MIGRATIONS:
+        existing = {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}  # names are constants
+        if column not in existing:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+            log.info("database: added column %s.%s", table, column)
+
+
 @contextmanager
 def _db():
     """Open the database (create file + tables if needed) and run one transaction:
@@ -64,6 +79,7 @@ def _db():
         con.row_factory = sqlite3.Row            # rows behave like dicts: row["startup"]
         con.execute("PRAGMA foreign_keys = ON")  # needed for ON DELETE CASCADE
         con.executescript(SCHEMA)
+        _migrate(con)
         with con:
             yield con
 
@@ -86,15 +102,17 @@ def _insert(con: sqlite3.Connection, record: dict) -> int:
     topics = interview.get("topics", [])
     totals = [t["total"] for t in record.get("latencies", []) if t.get("total") is not None]
     startup = (result or {}).get("startup") or interview.get("facts", {}).get("startup") or None
+    usage = record.get("usage")
     cur = con.execute(
         "INSERT INTO calls (started_at, ended_at, end_reason, startup, topics_clear, topics_total,"
-        " avg_latency, max_latency, settings, interview, result, latencies)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " avg_latency, max_latency, settings, interview, result, latencies, usage, cost_usd)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (record["started_at"], record["ended_at"], record["end_reason"], startup,
          sum(t["status"] == "clear" for t in topics), len(topics),
          sum(totals) / len(totals) if totals else None, max(totals) if totals else None,
          _json(record["settings"]), _json(interview),
-         _json(result) if result is not None else None, _json(record.get("latencies", []))))
+         _json(result) if result is not None else None, _json(record.get("latencies", [])),
+         _json(usage) if usage else None, usage["cost_usd"]["total"] if usage else None))
     call_id = cur.lastrowid
     con.executemany(
         "INSERT INTO messages (call_id, seq, role, text, at) VALUES (?, ?, ?, ?, ?)",
@@ -114,7 +132,7 @@ def list_calls() -> list[dict]:
     with _db() as con:
         rows = con.execute(
             "SELECT id, started_at, ended_at, end_reason, startup, topics_clear, topics_total,"
-            " avg_latency, max_latency,"
+            " avg_latency, max_latency, cost_usd,"
             " (SELECT COUNT(*) FROM messages m WHERE m.call_id = calls.id) AS messages"
             " FROM calls ORDER BY started_at DESC, id DESC").fetchall()
     return [dict(r) for r in rows]
@@ -129,10 +147,27 @@ def get_call(call_id: int) -> dict | None:
         messages = con.execute("SELECT role, text, at FROM messages WHERE call_id = ? ORDER BY seq",
                                (call_id,)).fetchall()
     call = dict(row)
-    for key in ("settings", "interview", "result", "latencies"):
+    for key in ("settings", "interview", "result", "latencies", "usage"):
         call[key] = json.loads(call[key]) if call[key] is not None else None
     call["transcript"] = [dict(m) for m in messages]
     return call
+
+
+def delete_calls(keep_newest: int = 0) -> int:
+    """Delete all calls except the newest `keep_newest` (their messages go too). Returns how many were deleted."""
+    with _db() as con:
+        return con.execute("DELETE FROM calls WHERE id NOT IN "
+                           "(SELECT id FROM calls ORDER BY started_at DESC, id DESC LIMIT ?)", (keep_newest,)).rowcount
+
+
+def backup(target: Path) -> Path:
+    """Copy the whole database to `target` (SQLite's own backup: consistent even while the server runs)."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with _db():   # make sure the database and its tables exist
+        pass
+    with closing(sqlite3.connect(DB_PATH)) as source, closing(sqlite3.connect(target)) as copy:
+        source.backup(copy)
+    return target
 
 
 # ---------- settings (Phase 4) ----------

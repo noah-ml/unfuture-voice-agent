@@ -68,7 +68,7 @@ def _topic_list(interview: Interview) -> str:
 
 
 async def analyze(client: AsyncAnthropic, settings: Settings, interview: Interview,
-                  messages: list[dict]) -> dict | None:
+                  messages: list[dict], usage=None) -> dict | None:
     prompt = (f"Themen:\n{_topic_list(interview)}\n\n"
               f"Gespräch bisher:\n{transcript_text(messages, settings.agent_name)}")
     response = await client.beta.messages.create(
@@ -77,6 +77,8 @@ async def analyze(client: AsyncAnthropic, settings: Settings, interview: Intervi
         output_config={"effort": "low",
                        "format": {"type": "json_schema", "schema": update_schema([t.id for t in interview.topics])}},
         **FALLBACK)
+    if usage is not None:
+        usage.add_claude("analyst", response.model, response.usage)
     if response.stop_reason in ("refusal", "max_tokens"):
         log.warning("analyst returned no usable state (%s)", response.stop_reason)
         return None
@@ -128,7 +130,7 @@ STANDARD_FIELDS = {"team": "team", "product": "product", "traction": "traction",
 
 
 async def save_result(client: AsyncAnthropic, settings: Settings, interview: Interview,
-                      messages: list[dict]) -> dict | None:
+                      messages: list[dict], usage=None) -> dict | None:
     """Claude decides the field values and calls the tool; our code then executes it (stores the result)."""
     notes = "\n".join(f"- {t['title']}: {t['status']} – {t['notes']}" for t in interview.snapshot()["topics"])
     own = [t.title for t in interview.topics if t.id not in STANDARD_FIELDS]
@@ -141,6 +143,8 @@ async def save_result(client: AsyncAnthropic, settings: Settings, interview: Int
     response = await client.beta.messages.create(
         model=settings.analyst_model, max_tokens=4000, system=RESULT_SYSTEM, tools=[SAVE_RESULT_TOOL],
         messages=[{"role": "user", "content": prompt}], output_config={"effort": "low"}, **FALLBACK)
+    if usage is not None:
+        usage.add_claude("result", response.model, response.usage)
     for block in response.content:
         if block.type == "tool_use" and block.name == "save_result":
             return apply_catalogue(dict(block.input), interview)

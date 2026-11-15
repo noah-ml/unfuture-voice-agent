@@ -76,20 +76,36 @@ def thinking_params(model: str) -> dict:
 
 
 async def stream_sentences(client: AsyncAnthropic, settings: Settings, system: str,
-                           messages: list[dict], metrics: dict):
+                           messages: list[dict], metrics: dict, on_usage=None):
     """Async generator: yields the reply sentence by sentence while Claude is still writing.
 
     Writes timing into `metrics` (perf_counter timestamps): llm_start, llm_first_token.
+    on_usage(model, usage) is called once with the tokens used - also when the reply is cut off
+    (barge-in, dropped answer): then the input is counted fully, the output so far.
     """
     splitter = SentenceSplitter()
     metrics["llm_start"] = time.perf_counter()
     async with client.messages.stream(model=settings.llm_model, max_tokens=1024, system=system,
                                       messages=messages, **thinking_params(settings.llm_model)) as stream:
-        async for piece in stream.text_stream:
-            metrics.setdefault("llm_first_token", time.perf_counter())
-            for sentence in splitter.feed(piece):
-                yield sentence
-        final = await stream.get_final_message()
-        metrics["stop_reason"] = final.stop_reason
+        try:
+            async for piece in stream.text_stream:
+                metrics.setdefault("llm_first_token", time.perf_counter())
+                for sentence in splitter.feed(piece):
+                    yield sentence
+            final = await stream.get_final_message()
+            metrics["stop_reason"] = final.stop_reason
+        finally:
+            _report_usage(stream, on_usage)
     for sentence in splitter.flush():
         yield sentence
+
+
+def _report_usage(stream, on_usage):
+    """Reads the token count from the stream's message so far; never raises (it runs while cleaning up)."""
+    if on_usage is None:
+        return
+    try:
+        message = stream.current_message_snapshot   # raises AssertionError before the first event arrived
+        on_usage(message.model, message.usage)
+    except Exception:  # noqa: BLE001 - usage tracking must never break a reply
+        pass

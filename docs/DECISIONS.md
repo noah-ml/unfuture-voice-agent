@@ -399,3 +399,17 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **Sichtbar:** Die Latenz-Zeile zeigt „Warten auf Satzende“, wenn gehalten wurde; das Terminal-Log markiert
   unvollständige Sätze mit „[unfinished - answer prepared, held]“. D23 („3 s Denkpause“) ist damit abgelöst; die
   Geduld-Stufen aus D30 sind jetzt 1,0 / 1,5 / 2,0 s.
+
+## D36 – Ein Gründer-Beitrag bleibt eine Nachricht, auch mit Denkpausen · umgesetzt (15.11.2026)
+- **Befund (Noah, Mac, nach D35):** Eine kurze Pause mitten im Satz teilte den Satz in mehrere Nachrichten
+  (zwei Sprechblasen, zwei Einträge im Verlauf). Grund: Seit D35 beendet jede Pause einen Turn; redete der Gründer
+  weiter, wurde zwar die vorbereitete Antwort verworfen, das Satzstück blieb aber eine eigene Nachricht.
+- **Lösung:** Ein Gründer-Beitrag ist erst endgültig, wenn die Agentin wirklich anfängt zu antworten
+  („Commit“ beim ersten Ton). Bis dahin behält der `TurnAssembler` die Satzstücke; redet der Gründer weiter, enthält
+  das nächste Turn-Ende den ganzen Text, und die Session ersetzt die letzte Gründer-Nachricht, statt eine neue
+  anzuhängen (`_record_founder_turn`). Im Browser bleibt die Sprechblase offen (Zwischenstand) und wird erst beim
+  Commit abgeschlossen (`user_final`).
+- **Sicherheit:** `commit()` entfernt nur die Stücke, die das letzte Turn-Ende enthielt – Wörter, die genau in dem
+  Moment dazukommen, gehen nicht verloren. 6 neue Tests.
+- **Gemessen (Browser-Test):** „Wir sind zu dritt, ich als Informatiker und“ – 0,8 s Pause – „eine Gastronomin …“ →
+  eine Nachricht, eine Sprechblase, Antwort auf den ganzen Satz.

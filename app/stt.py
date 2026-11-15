@@ -32,10 +32,15 @@ class TurnAssembler:
     silence (D35): people often pause to think mid-sentence, and if they go on talking the prepared
     answer is dropped. (Before D35, unfinished sentences were not closed at all until 3 s of silence -
     the answer then only started being prepared after those 3 s: more than 4 s in total.)
+
+    One founder turn stays one message (D36): the pieces are kept until the session commits the turn
+    (= the agent starts speaking its answer). If the founder goes on talking before that, the new words
+    extend the same turn and the next turn_end carries the whole text.
     """
 
     def __init__(self):
         self.parts: list[str] = []
+        self.covered = 0           # how many of `parts` the last turn_end already contained
         self.last_word_end = 0.0
 
     def feed(self, msg: dict) -> list[TurnEvent]:
@@ -51,7 +56,7 @@ class TurnAssembler:
         if not msg.get("is_final"):
             return [TurnEvent("interim", " ".join(self.parts + [text]))] if text else []
         if text:
-            self.parts.append(text)
+            self.parts.append(text)   # after a turn_end: the founder goes on, the turn is extended
             words = alt.get("words") or []
             if words:
                 self.last_word_end = words[-1]["end"]
@@ -62,18 +67,26 @@ class TurnAssembler:
     def finished_sentence(self) -> bool:
         return bool(self.parts) and self.parts[-1].endswith((".", "?", "!", "…"))
 
+    def has_open_words(self) -> bool:
+        """Words that no turn_end covers yet (the watchdog closes them if Deepgram sends no end signal)."""
+        return len(self.parts) > self.covered
+
+    def commit(self):
+        """The agent answers the turn: start a fresh one. Words that came after the turn_end are kept."""
+        self.parts, self.covered = self.parts[self.covered:], 0
+
     def force_close(self) -> list[TurnEvent]:
         """Used by the session's watchdog when Deepgram never sent an end-of-turn signal.
         It has already waited long enough, so the turn counts as complete."""
         return self._close(self.last_word_end, "watchdog", complete=True)
 
     def _close(self, speech_end: float, via: str, complete: bool | None = None) -> list[TurnEvent]:
-        if not self.parts:
+        if not self.has_open_words():      # nothing new since the last turn_end (e.g. UtteranceEnd after speech_final)
             return []
         if complete is None:
             complete = self.finished_sentence()
-        text, self.parts = " ".join(self.parts), []
-        return [TurnEvent("turn_end", text, speech_end, via, complete)]
+        self.covered = len(self.parts)
+        return [TurnEvent("turn_end", " ".join(self.parts), speech_end, via, complete)]
 
 
 class DeepgramSTT:

@@ -19,7 +19,13 @@
           <div class="sub">mit <span id="agent-name">Mila</span> · KI-Analystin</div>
         </div>
       </div>
-      <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="status-text">Bereit</span></div>
+      <div class="top-actions">
+        <button id="history-btn" class="ghost" type="button" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span id="history-label">Verlauf</span>
+        </button>
+        <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="status-text">Bereit</span></div>
+      </div>
     </header>
 
     <div class="stage">
@@ -36,6 +42,15 @@
         <ol id="topic-list" class="topic-list"></ol>
       </aside>
     </div>
+
+    <!-- history: list of stored calls (left) and the selected call (right); replaces the call view while open -->
+    <section id="history" class="history" aria-label="Vergangene Gespräche" hidden>
+      <nav class="call-list-wrap" aria-label="Gesprächsliste">
+        <div class="topics-head">Vergangene Gespräche</div>
+        <ol id="call-list" class="call-list"></ol>
+      </nav>
+      <div id="call-detail" class="call-detail"></div>
+    </section>
 
     <footer class="bottom">
       <div id="latency" class="latency" hidden>

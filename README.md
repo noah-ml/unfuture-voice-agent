@@ -12,6 +12,9 @@ Alles im Streaming; der erste Satz wird gesprochen, während Claude den Rest sch
 **Langsamer Pfad (mitschreiben):** Nach jeder Antwort aktualisiert Claude Sonnet 5.5 im Hintergrund die
 Themen-Checkliste (Structured Output). Am Ende ruft Claude das Tool `save_result` auf.
 
+**Verlauf:** Jedes Gespräch wird in SQLite gespeichert (`data/calls.db`: Gespräch + Nachrichten mit Zeitstempel +
+Ergebnis). Knopf „Verlauf“ zeigt alle vergangenen Gespräche mit Transkript, Checkliste und Ergebnis.
+
 ## Starten
 
 1. Python 3.10+ und die Abhängigkeiten:
@@ -39,9 +42,10 @@ bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctr
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest                # 35 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter
+.venv\Scripts\python -m pytest                # 44 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung
 .venv\Scripts\python scripts\e2e_call.py      # komplettes simuliertes Interview gegen den laufenden Server
-.venv\Scripts\python scripts\browser_test.py  # echter Chrome mit Fake-Mikrofon: Seite, Checkliste, Stopp, Screenshots
+.venv\Scripts\python scripts\browser_test.py  # echter Chrome mit Fake-Mikrofon: Seite, Checkliste, Stopp, Verlauf, Screenshots
+.venv\Scripts\python scripts\browser_test.py --history-only  # nur die Verlaufsansicht (ohne Gespräch, ohne API-Kosten)
 ```
 Unten auf der Seite steht die Code-Version; ist ein Browser-Tab älter als der Server, lädt er sich selbst neu.
 Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Greenloop“). Tipp: Server mit
@@ -51,7 +55,7 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 
 | Datei | Aufgabe |
 |---|---|
-| `app/main.py` | Webserver: Seite + WebSocket `/ws` pro Gespräch |
+| `app/main.py` | Webserver: Seite, Verlauf (`/api/calls`) + WebSocket `/ws` pro Gespräch |
 | `app/session.py` | ein Gespräch: Ohr → Gehirn → Mund, Unterbrechen, Latenzmessung, Hintergrund-Analyse, Ende |
 | `app/stt.py` | Deepgram-Streaming + Erkennen, wann der Gründer fertig ist |
 | `app/llm.py` | Claude-Streaming + Zerlegung in Sätze |
@@ -59,7 +63,7 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 | `app/interview.py` | Themen-Checkliste, Regeln (einmal nachhaken, nichts wiederholen), Briefing pro Antwort |
 | `app/analyst.py` | Hintergrund-Analyst (Structured Output) + `save_result` (Tool Calling) |
 | `app/prompts.py` | Regeln für die sprechende Agentin, Begrüßung |
-| `app/storage.py` | Gespräche speichern (Phase 2: JSON in `data/calls/`) |
-| `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte |
+| `app/storage.py` | SQLite: Gespräche + Nachrichten speichern, Verlauf lesen/löschen, JSON-Notfallspeicher |
+| `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte, Verlauf |
 | `scripts/` | Messungen (Latenz, Stimmen, Tempo) und End-to-End-Test |
-| `docs/` | Plan und Entscheidungslog (D1–D21) |
+| `docs/` | Plan und Entscheidungslog (D1–D27) |

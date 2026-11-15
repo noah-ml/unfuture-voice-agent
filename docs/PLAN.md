@@ -1,8 +1,8 @@
 # Plan – AI Voice-Agent (unfuture Advisory Coding Challenge)
 
-Stand: 14.11.2026 · Präsentation: in 3–5 Tagen
+Stand: 15.11.2026 · Präsentation: in etwa 2 Tagen (genaues Datum offen)
 
-## Fortschritt (Ende 14.11.2026, Sicherungspunkt `checkpoint-2026-11-14`)
+## Fortschritt (15.11.2026)
 
 | Phase | Status | Ergebnis |
 |---|---|---|
@@ -11,14 +11,16 @@ Stand: 14.11.2026 · Präsentation: in 3–5 Tagen
 | Stimme | ✅ | ElevenLabs Bella (v4 Turbo), Ersatz Deepgram Elara mit automatischem Umschalten (D14, D24) |
 | 2 Gesprächsführung | ✅ | Checkliste, einmal nachhaken, Hintergrund-Analyst, `save_result`-Tool, Auto-Ende (D15–D20) |
 | Robustheit (echtes Mikrofon, Mac) | ✅ | Versionsprüfung, Wächter, Denkpausen 3 s, Stimmen-Ausfall (D22–D24) |
-| 3 Speicherung + Verlauf | ⏭ als Nächstes | SQLite statt JSON, Liste vergangener Gespräche mit Zeitstempel |
-| 4 Einstellungen | offen | Name, Ton, Sprache, Stimme, Fragenkatalog, Geduld (Pausenlänge) |
-| 5 UI/UX | offen | |
-| 6 Bonus | offen | Websuche zum Startup, Export |
-| 7 Tests + Demo | offen | Kosten pro Gespräch, Demo-Skript, Generalprobe |
+| 3 Speicherung + Verlauf | ✅ | SQLite (`calls` + `messages`), REST `/api/calls`, Verlaufsansicht mit Zeitstempeln, JSON-Notfallspeicher (D25–D27) |
+| 4 Einstellungen | ⏭ als Nächstes | Name, Ton, Sprache, Stimme, Fragenkatalog, Geduld (Pausenlänge) – Pflicht: mind. 2 |
+| 7 Tests + Demo | danach (Pflicht) | Kosten pro Gespräch, Demo-Skript, Generalprobe auf dem Mac |
+| 5 UI/UX | wenn Zeit | |
+| 6 Bonus | wenn Zeit | Websuche zum Startup, Export |
 
-Tests: 38 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome) ·
-Test mit echter Stimme auf dem Mac (läuft mit Version 875d8633).
+Reihenfolge wegen der knappen Zeit: erst alle Pflicht-Anforderungen (4), dann Demo-Vorbereitung (7), Rest nur wenn Zeit bleibt.
+
+Tests: 44 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
+`--history-only` ohne API-Kosten) · Test mit echter Stimme auf dem Mac.
 
 ## 1. Ziel in einem Satz
 Ein Gründer spricht im Browser mit einem KI-Agenten, der ein strukturiertes Erstgespräch führt
@@ -72,7 +74,7 @@ unfuture_voice_agent/
     llm.py         Claude-Streaming + Satz-Zerlegung
     tts.py         TTS-Anbieter (Deepgram, ElevenLabs) hinter einer gemeinsamen Schnittstelle
     interview.py   Fragenkatalog, Gesprächsstand, Extraktor, Prompts
-    storage.py     SQLite (Gespräche, Turns, Ergebnis)
+    storage.py     SQLite (Tabellen calls + messages), Verlauf lesen, JSON-Notfallspeicher
     settings.py    Einstellungen laden/speichern
   static/          index.html, app.js, styles.css, mic-worklet.js
   scripts/         bench_latency.py (Messungen)

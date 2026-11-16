@@ -136,7 +136,97 @@ async def main(n: int):
     await client.close()
 
 
+# ---------- --topics: every topic, vague answers (follow-up expected) and one clear answer (no follow-up) ----------
+TOPIC_CASES = {  # topic: (Mila's question, [vague answers], clear answer from the demo cheat sheet)
+    "team": ("Wer steckt hinter Greenloop, wie ist Ihr Team aufgestellt?",
+             ["Wir sind ein kleines Team mit viel Erfahrung.", "Ein paar Leute, alle sehr motiviert."],
+             "Wir sind zu dritt: ich als Informatiker und CEO, Sara, Gastronomin mit zehn Jahren Kantinenleitung, "
+             "und Jonas, unser CTO, fünf Jahre Bilderkennung."),
+    "product": ("Wie weit ist das Produkt inzwischen?",
+                ["Das Produkt ist schon ziemlich weit.", "Wir haben da was gebaut, das funktioniert eigentlich ganz gut."],
+                "Das MVP läuft seit Mai in drei Pilotkantinen: Eine Kamera über dem Abfalleimer erkennt die Speisen, "
+                "die Software zeigt, was weggeworfen wird."),
+    "traction": ("Wie sieht es mit der Traktion aus: Gibt es schon Kunden oder Piloten?",
+                 ["Wir haben schon ein paar Kunden, das läuft ganz gut.", "Die Nachfrage ist groß, viele sind interessiert."],
+                 "Drei Piloten seit Mai, zwei Spitäler und eine Uni-Mensa, achtzehn Prozent weniger Abfall, und zwei "
+                 "Absichtserklärungen für bezahlte Verträge ab Januar, je neunhundert Franken im Monat."),
+    "market": ("Wie groß ist Ihr Markt, und wer sind die wichtigsten Wettbewerber?",
+               ["Der Markt ist riesig, das betrifft jede Kantine.", "Konkurrenz gibt es eigentlich kaum."],
+               "Rund dreitausend Gemeinschaftsküchen in der Schweiz, vierzigtausend im DACH-Raum. Winnow und Leanpath "
+               "sind teurer und auf Hotels ausgerichtet."),
+    "funding": ("Wie viel Kapital brauchen Sie, und wofür?",
+                ["Wir brauchen schon einiges an Geld.", "Eine Summe im sechsstelligen Bereich, für Wachstum."],
+                "Achthunderttausend Franken für zwei Entwickler und den Vertrieb, das reicht achtzehn Monate."),
+    "round": ("Was für eine Finanzierungsrunde planen Sie, und bis wann?",
+              ["Wir wollen demnächst eine Runde machen.", "Irgendwann nächstes Jahr, mal schauen mit wem."],
+              "Pre-Seed als Wandeldarlehen, Abschluss bis Ende März. Ein Business Angel hat hunderttausend Franken "
+              "zugesagt."),
+}
+JUDGE = ("Ein Gespräch zwischen der KI-Analystin Mila und einem Startup-Gründer.\n"
+         "Mila fragte zum Thema „{title}“ (Ziel: {goal}).\nDer Gründer antwortete: „{answer}“\n"
+         "Milas nächste Antwort: „{reply}“\n\n"
+         "Fragt Mila in dieser Antwort noch einmal konkret zum SELBEN Thema „{title}“ nach (eine Nachfrage nach "
+         "fehlenden Details), statt zu einem anderen Thema zu wechseln? Antworte nur mit JA oder NEIN.")
+
+
+def topic_case(topic_id: str, answer: str, s: Settings) -> tuple[str, list[dict]]:
+    """Conversation so far: earlier topics answered clearly (cheat sheet), then Mila's question about
+    `topic_id` and the founder's `answer`. Notes as the analyst would have them after Mila's question."""
+    iv = Interview()
+    messages = [{"role": "user", "content": CALL_STARTED}, {"role": "assistant", "content": greeting(s)},
+                {"role": "user", "content": "Wir sind Greenloop aus Zürich. Wir bauen eine Kamera-Software für "
+                                            "Kantinen, die erkennt, welche Lebensmittel weggeworfen werden."}]
+    for tid, (question, _, clear) in TOPIC_CASES.items():
+        messages.append({"role": "assistant", "content": f"Danke. {question}"})
+        if tid == topic_id:
+            messages.append({"role": "user", "content": answer})
+            iv.state[tid].asked, iv.current_topic = 1, tid
+            break
+        messages.append({"role": "user", "content": clear})
+        iv.state[tid].status, iv.state[tid].notes, iv.state[tid].asked = "clear", clear[:90], 1
+    return system_prompt(s, iv.briefing(founder_turns=len(messages) // 2)), messages
+
+
+async def judge(client, sem, topic_id: str, answer: str, reply: str) -> bool:
+    t = next(t for t in Interview().topics if t.id == topic_id)
+    async with sem:
+        r = await client.messages.create(
+            model="claude-sonnet-5-5", max_tokens=20, output_config={"effort": "low"},
+            messages=[{"role": "user", "content": JUDGE.format(title=t.title, goal=t.goal, answer=answer, reply=reply)}])
+    return next((b.text for b in r.content if b.type == "text"), "").strip().upper().startswith("JA")
+
+
+async def main_topics(n: int):
+    s, client, sem = Settings(), AsyncAnthropic(), asyncio.Semaphore(8)
+    rows = []
+    for topic_id, (_, vague, clear) in TOPIC_CASES.items():
+        for answer, expect in [*[(v, True) for v in vague], (clear, False)]:
+            system, messages = topic_case(topic_id, answer, s)
+            replies = await asyncio.gather(*[one(client, sem, s, system, messages) for _ in range(n)])
+            verdicts = await asyncio.gather(*[judge(client, sem, topic_id, answer, r) for r in replies])
+            rows.append((topic_id, answer, expect, sum(verdicts), replies, verdicts))
+    print(f"{'topic':9} {'answer':52} expected   follow-ups")
+    for topic_id, answer, expect, hits, replies, verdicts in rows:
+        print(f"{topic_id:9} {answer[:50]:52} {'follow-up' if expect else 'move on':10} {hits}/{n}")
+    print("\n--- replies (+ = judged as follow-up)")
+    for topic_id, answer, expect, hits, replies, verdicts in rows:
+        print(f"\n[{topic_id}] {answer[:70]}")
+        for r, v in zip(replies, verdicts):
+            print(("  + " if v else "  - ") + r.replace("\n", " ")[:160])
+    vague_hits = sum(h for _, _, e, h, _, _ in rows if e)
+    vague_total = n * sum(1 for _, _, e, _, _, _ in rows if e)
+    clear_hits = sum(h for _, _, e, h, _, _ in rows if not e)
+    clear_total = n * sum(1 for _, _, e, _, _, _ in rows if not e)
+    print(f"\nVAGUE answers followed up: {vague_hits}/{vague_total}   CLEAR answers followed up: {clear_hits}/{clear_total}")
+    await client.close()
+
+
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--replay"]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
     count = int(args[0]) if args else 12
-    asyncio.run(main_replay(count) if "--replay" in sys.argv else main(count))
+    if "--replay" in sys.argv:
+        asyncio.run(main_replay(count))
+    elif "--topics" in sys.argv:
+        asyncio.run(main_topics(count))
+    else:
+        asyncio.run(main(count))

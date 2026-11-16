@@ -1,6 +1,6 @@
 # Plan – AI Voice-Agent (unfuture Advisory Coding Challenge)
 
-Stand: 16.11.2026 · Präsentation: 17.11.2026 · Mac bestätigt auf a9d61af8; Design D42 auf dem Mac bestätigt (8acd4902); D43 als neue Version (Mac-Test offen)
+Stand: 16.11.2026 · Präsentation: 17.11.2026 · Mac bestätigt auf a9d61af8; **Eingefroren:** Version 55154d0d auf dem Mac bestätigt (Noah, 16.11.) – bis zur Präsentation keine Code-Änderungen
 
 ## Fortschritt (16.11.2026)
 

@@ -1,6 +1,6 @@
 # Plan – AI Voice-Agent (unfuture Advisory Coding Challenge)
 
-Stand: 16.11.2026 · Präsentation: 17.11.2026
+Stand: 16.11.2026 · Präsentation: 17.11.2026 · Mac läuft mit Version a9d61af8 (von Noah bestätigt)
 
 ## Fortschritt (16.11.2026)
 

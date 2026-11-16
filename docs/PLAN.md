@@ -17,6 +17,7 @@ Stand: 16.11.2026 · Präsentation: 17.11.2026
 | Latenz bei Denkpausen | ✅ | Antwort wird schon in der Pause vorbereitet, spricht nach 1,5 s Stille (statt >4 s, D35); Satz mit Pause bleibt eine Nachricht (D36); bei spätem Deepgram-Ende-Signal nach Wortlücke „Finalize“ (D37) |
 | Zügig als Standard | ✅ | Pausenwerte in 7 Browser-Gesprächen gemessen, „zügig“ Standard, Live-Ansicht ruhiger (D38); gehaltene Antwort spricht erst bei von Deepgram bestätigter Stille (D39) – 1,62–1,95 s, keine hörbare Unterbrechung |
 | Nachhaken bei „ein paar Kunden“ | ✅ | Generalprobe auf dem Mac ✅; Doppelfrage verbrauchte die Nachfrage – eine Frage zählt jetzt nur für ihr Hauptthema (D40), nachgespielt 0/5 → 5/5 |
+| Nachhaken bei allen Themen | ✅ | vage Antworten 60/60 nachgehakt; nach klaren Antworten nicht mehr unnötig (17/30 → 5/30, nur Runde), Maßstab = Ziel des Themas (D41) |
 | Generalprobe | ✅ Noah auf dem Mac (16.11.) | lief gut bis auf das fehlende Nachhaken → D40 |
 | 5 UI/UX | wenn Zeit | |
 | 6 Bonus | wenn Zeit | Websuche zum Startup, Export |

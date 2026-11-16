@@ -503,3 +503,26 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **Kompromiss:** Ein Thema kann jetzt in bis zu drei Fragen vorkommen (einmal als Nebenthema, dann Frage + Nachfrage).
   Lieber einmal mehr nachfragen als eine vage Antwort stehen lassen – die Nachfrage ist eine Pflicht-Anforderung.
 - **Tests:** 1 neuer Unit-Test (85).
+
+## D41 – „Vage“ heißt: Zum Ziel des Themas fehlen Kernangaben · umgesetzt (16.11.2026)
+- **Frage (Noah):** Hakt Mila auch bei anderen vagen Antworten nach – nicht nur bei „ein paar Kunden“?
+- **Gemessen** (`scripts/followup_eval.py --topics`: jedes der sechs Themen mit zwei vagen Antworten und, als Gegenprobe,
+  der klaren Antwort vom Spickzettel; je 5 Versuche; ein zweites Modell urteilt „Nachfrage zum selben Thema?“, die
+  Antworten zusätzlich selbst gelesen):
+  - Vage Antworten („Der Markt ist riesig“, „Wir brauchen schon einiges an Geld“, „demnächst eine Runde“ …):
+    **60 von 60** nachgehakt.
+  - Gegenprobe: Auch nach **klaren** Antworten fragte Mila oft noch einmal nach (**17 von 30**), z. B. nach „3.000
+    Küchen in der Schweiz, Winnow und Leanpath teurer“ noch „Wie viele davon realistisch in zwei Jahren?“. Grund: Das
+    Briefing sagte nur „War die Antwort vage, hake nach“ – ohne Maßstab hält Haiku fast alles für vertiefungswürdig.
+- **Lösung:** Das Briefing misst „vage“ am Ziel des Themas: „Prüfe die letzte Antwort am Ziel des Themas (Ziel: …).
+  Fehlen Kernangaben – keine Zahl, kein Zeitraum, nur allgemeine Worte wie ‚ein paar‘ oder ‚riesig‘ –, hake genau
+  einmal konkret nach. Sind die Kernangaben da, hake nicht nach: Details klärt das Team später.“ Dieselbe Definition
+  wie beim Analysten („Kerninformationen fehlen“).
+- **Ergebnis:** vage weiterhin **60 von 60**; nach klaren Antworten **7 von 30** laut Urteil – davon 2 Fehlurteile
+  (Mila wechselte richtig zur Runde), echt bleiben **5 von 30**, alle bei der Runde: Nach „Pre-Seed als
+  Wandeldarlehen“ fragt sie nach Bewertungsobergrenze oder Abschlag. Das lassen wir: Die Obergrenze ist eine
+  Kernbedingung eines Wandeldarlehens, und die Runde ist das letzte Thema – es kostet eine Runde vor der Verabschiedung.
+  Gegenprüfungen unverändert: Traktion 48 von 48, Nachspielen mit echtem Analysten 5 von 5, Browser-Test mit
+  Nachfrage auf „ein paar Kunden“ (1,78–1,93 s).
+- **Kompromiss:** Ein kleines Modell entscheidet „vage oder nicht“ – der Maßstab im Prompt verschiebt die Quote, garantiert
+  sie nicht. Die Obergrenze („höchstens einmal nachhaken“) bleibt im Code.

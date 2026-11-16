@@ -51,7 +51,9 @@ def test_follow_up_is_offered_only_for_the_current_topic():
     iv = Interview()
     iv.apply(update(team="clear", traction="vague", question=["traction"]), agent_turns=1)
     text = iv.briefing(founder_turns=2)
-    assert "War die letzte Antwort zu „Traktion“ vage (fehlt: Zahlen), hake genau einmal" in text
+    assert "Prüfe die letzte Antwort zu „Traktion“ am Ziel des Themas (Ziel: Messbare Fortschritte" in text
+    assert "(fehlt: Zahlen) –, hake genau einmal konkret nach" in text
+    assert "Sind die Kernangaben da, hake nicht nach" in text   # D41: no extra question after a complete answer
     assert "- Sonst frage nach „Produkt & Stand“" in text
 
 
@@ -103,4 +105,4 @@ def test_double_question_counts_only_for_its_main_topic():
     assert (iv.state["product"].asked, iv.state["traction"].asked) == (1, 0)
     iv.apply(update(traction="vague", question=["traction"]), agent_turns=2)   # the real traction question
     assert not iv.closed("traction")                                          # the follow-up is still allowed
-    assert "War die letzte Antwort zu „Traktion“ vage" in iv.briefing(founder_turns=2)
+    assert "Prüfe die letzte Antwort zu „Traktion“" in iv.briefing(founder_turns=2)

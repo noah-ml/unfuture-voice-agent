@@ -41,16 +41,17 @@ FAKE_CALL_JS = """(() => {
   for (const [role, text] of lines) {
     const m = addMessage(role);
     m.querySelector('.bubble').textContent = text;
-    if (role === 'agent') m.querySelector('.meta').textContent = 'Antwort nach 1,78 s';
   }
   const agents = document.querySelectorAll('#transcript .msg.agent');
   agents[agents.length - 1].classList.add('current');
   renderTopics(DEFAULT_TOPICS.map((t, i) => ({...t, status: i < 2 ? 'clear' : i === 2 ? 'vague' : 'open', notes: '', closed: false})));
-  document.querySelector('#latency').hidden = false;
-  document.querySelector('#lat-total').textContent = '1,78 s';
-  document.querySelector('#lat-parts').textContent = 'Pause 0,66 s · Claude 0,85 s · Stimme 0,27 s';
   setButton('stop', 'Gespräch beenden');
   setStatus('speaking');
+  // a frozen frame of the wave while Mila speaks (in a real call app.js sets it from the audio)
+  WAVE.dataset.source = 'agent';
+  WAVE_BARS.forEach((b, i) => { const k = Math.abs(i - WAVE_MID);
+    b.style.transform = `scaleY(${(0.15 + 0.85 * Math.abs(Math.sin(i * 0.9 + 0.4)) * (1 - k / (WAVE_MID * 2.4))).toFixed(3)})`; });
+  document.querySelector('.dock-glow').style.opacity = '0.8';
   scrollDown();
   return true;
 })()"""
@@ -83,6 +84,14 @@ async def main():
                 while await page.js("document.readyState") != "complete":
                     await asyncio.sleep(0.3)
                 await shot(page, "ui_start.png")
+                await page.js("document.querySelector('#history-btn').click()")   # history: response-time chart
+                for _ in range(20):
+                    if await page.js("!!document.querySelector('.lat-card')"):
+                        break
+                    await asyncio.sleep(0.3)
+                await page.js("document.querySelector('.lat-card')?.scrollIntoView({block: 'center'})")
+                await shot(page, "ui_history_latency.png")
+                await page.js("document.querySelector('#history-btn').click()")
                 await page.js("document.querySelector('#settings-btn').click()")
                 await shot(page, "ui_settings.png")
                 await page.js("document.querySelector('#settings-cancel').click()")

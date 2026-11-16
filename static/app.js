@@ -15,6 +15,7 @@ const call = {
   ws: null, ctx: null, stream: null, mic: null, running: false, stopTimer: null,
   nextTime: 0, sources: new Set(),       // audio playback queue
   agentMsg: null, agentTurn: -1, userMsg: null,
+  outAnalyser: null, inAnalyser: null, waveFrame: 0,   // the dock's wave: Mila's voice / the microphone
 };
 
 let view = "call";   // which view is shown: "call" | "history" | "settings"
@@ -48,6 +49,8 @@ async function startCall() {
   hideError();
   try {
     call.ctx = new AudioContext();  // must be created inside a click (browser autoplay rules)
+    call.outAnalyser = makeAnalyser(call.ctx);   // Mila's voice passes through it on the way to the speakers
+    call.outAnalyser.connect(call.ctx.destination);
     await call.ctx.audioWorklet.addModule(`/static/mic-worklet.js?v=${PAGE_VERSION}`);
     call.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
@@ -64,6 +67,8 @@ async function startCall() {
   const mute = call.ctx.createGain();
   mute.gain.value = 0;
   source.connect(call.mic).connect(mute).connect(call.ctx.destination);
+  call.inAnalyser = makeAnalyser(call.ctx);       // microphone level for the wave (ends in the muted output too)
+  source.connect(call.inAnalyser).connect(mute);
 
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.binaryType = "arraybuffer";
@@ -74,6 +79,7 @@ async function startCall() {
     clearTranscript();
     renderTopics(startTopics());
     setButton("stop", "Gespräch beenden");
+    startWave();
   };
   call.mic.port.onmessage = (e) => {
     if (call.running && ws.readyState === WebSocket.OPEN) ws.send(e.data);
@@ -111,8 +117,10 @@ function cleanup() {
   const ws = call.ws;
   call.ws = null;
   if (ws && ws.readyState <= WebSocket.OPEN) ws.close();
+  stopWave();
   if (call.ctx) call.ctx.close();
-  Object.assign(call, { ctx: null, stream: null, mic: null, agentMsg: null, userMsg: null, agentTurn: -1 });
+  Object.assign(call, { ctx: null, stream: null, mic: null, agentMsg: null, userMsg: null, agentTurn: -1,
+                        outAnalyser: null, inAnalyser: null });
   setButton("start", "Neues Gespräch starten");
 }
 
@@ -133,7 +141,7 @@ function onEvent(ev) {
     case "user_interim": showUser(ev.text, true); break;
     case "user_final": showUser(ev.text, false); call.agentMsg = null; break;
     case "agent": showAgent(ev.text, ev.turn); break;
-    case "latency": showLatency(ev); break;
+    case "latency": break;   // response times are shown in the history, not on the main page (Noah, 16.11.)
     case "state": renderTopics(ev.topics); break;
     case "result": renderTopics(ev.topics); showResult(ev.result, ev.call_id, ev.cost); break;
     case "interrupt":
@@ -156,7 +164,7 @@ function playAudio(buffer) {
 
   const node = ctx.createBufferSource();
   node.buffer = audio;
-  node.connect(ctx.destination);
+  node.connect(call.outAnalyser || ctx.destination);   // through the analyser, so the wave follows her voice
   // queue the pieces back to back; after a pause start 30 ms ahead to absorb network jitter
   if (call.nextTime < ctx.currentTime + 0.01) call.nextTime = ctx.currentTime + 0.03;
   node.start(call.nextTime);
@@ -184,8 +192,6 @@ function send(event) {
 // ---------- transcript ----------
 function clearTranscript() {
   $("#transcript").innerHTML = "";
-  $("#latency").hidden = true;
-  $("#lat-parts").textContent = "";
 }
 
 // one speech bubble; used live (#transcript) and for past calls (history view)
@@ -219,14 +225,70 @@ function showAgent(sentence, turn) {
   scrollDown();
 }
 
-function showLatency(ev) {
-  const s = (x) => x.toFixed(2).replace(".", ",") + " s";
-  let parts = `Pause ${s(ev.endpointing)} · Claude ${s(ev.llm)} · Stimme ${s(ev.tts)}`;
-  if (ev.held > 0.05) parts += ` · Warten auf Satzende ${s(ev.held)}`;   // unfinished sentence (D35)
-  $("#latency").hidden = false;
-  $("#lat-total").textContent = s(ev.total);
-  $("#lat-parts").textContent = parts;   // under the dock
-  if (call.agentMsg) call.agentMsg.querySelector(".meta").textContent = `Antwort nach ${s(ev.total)}`;
+// ---------- the dock's wave: follows Mila's real voice, else the founder's microphone ----------
+// An AnalyserNode measures the loudness per frequency band of the audio passing through it. Each frame the bars
+// take those values: the centre bars the low voice frequencies, the outer ones the higher ones (a mirrored shape).
+const WAVE = $(".wave");
+const WAVE_BARS = Array.from({ length: 24 }, () => WAVE.appendChild(document.createElement("i")));
+const WAVE_MID = (WAVE_BARS.length - 1) / 2;
+const DOCK_GLOW = $(".dock-glow");
+const WAVE_FRAME_MS = 33;   // ~30 updates per second are smooth enough (CSS eases between them) and cost half
+const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)");
+restWave();
+
+function makeAnalyser(ctx) {
+  const a = ctx.createAnalyser();
+  a.fftSize = 256;                 // 128 bands of ~190 Hz; a voice lives in the first ~20
+  a.smoothingTimeConstant = 0.8;   // calm movement instead of flicker
+  a.minDecibels = -90;
+  a.maxDecibels = -20;
+  return a;
+}
+
+function restWave() {   // quiet silhouette while nobody talks
+  WAVE_BARS.forEach((bar, i) => {
+    bar.style.transform = `scaleY(${(0.1 + 0.14 * (1 - Math.abs(i - WAVE_MID) / WAVE_MID)).toFixed(3)})`;
+  });
+  delete WAVE.dataset.source;
+  DOCK_GLOW.style.opacity = "0";
+}
+
+function startWave() {
+  if (call.waveFrame || REDUCED_MOTION.matches || !call.outAnalyser || !call.inAnalyser) return;
+  const out = new Uint8Array(call.outAnalyser.frequencyBinCount);
+  const mic = new Uint8Array(call.inAnalyser.frequencyBinCount);
+  let last = 0;
+  const frame = (now) => {
+    call.waveFrame = requestAnimationFrame(frame);
+    if (now - last < WAVE_FRAME_MS) return;
+    last = now;
+    call.outAnalyser.getByteFrequencyData(out);
+    call.inAnalyser.getByteFrequencyData(mic);
+    const agentLevel = voiceLevel(out);
+    const agent = agentLevel > 4;                         // Mila's audio is playing
+    const bins = agent ? out : mic;
+    WAVE.dataset.source = agent ? "agent" : "founder";
+    WAVE_BARS.forEach((bar, i) => {
+      const k = Math.abs(i - WAVE_MID);                   // 0 in the centre
+      const v = bins[2 + Math.round(k * 1.6)] / 255;      // centre: ~380 Hz, edges: ~3.8 kHz
+      bar.style.transform = `scaleY(${(0.1 + 0.9 * v * (1 - k / (WAVE_MID * 2.4))).toFixed(3)})`;
+    });
+    // the dock glows with her loudness (0.3 when she speaks softly, 1 when loud) - it "breathes" with the voice
+    DOCK_GLOW.style.opacity = agent ? (0.3 + 0.7 * Math.min(1, agentLevel / 120)).toFixed(2) : "0";
+  };
+  call.waveFrame = requestAnimationFrame(frame);
+}
+
+function stopWave() {
+  cancelAnimationFrame(call.waveFrame);
+  call.waveFrame = 0;
+  restWave();
+}
+
+function voiceLevel(bins) {   // average loudness of the voice range
+  let sum = 0;
+  for (let i = 1; i <= 24; i++) sum += bins[i];
+  return sum / 24;
 }
 
 function scrollDown() {
@@ -425,9 +487,63 @@ async function openCall(id) {
   body.append(transcript, topics);
 
   const detail = $("#call-detail");
-  detail.replaceChildren(head, stats, buildResultCard(c.result, "Ergebnis"), body);
+  detail.replaceChildren(...[head, stats, buildResultCard(c.result, "Ergebnis"), buildLatencyChart(c.latencies), body]
+    .filter(Boolean));
   if (c.usage && c.usage.cost_usd) stats.after(costLine(c.usage.cost_usd));
   detail.scrollTop = 0;
+}
+
+// response time of every answer (history only): one bar per answer, split into where the time went.
+// Colours: validated categorical palette for the dark surface (dataviz validator: contrast, CVD, lightness).
+const LAT_PARTS = [["endpointing", "Pause erkennen", "#3987e5"], ["llm", "Claude", "#199e70"],
+                   ["tts", "Stimme", "#d95926"], ["held", "Warten auf Satzende", "#9085e9"]];
+const LAT_LIMIT_S = 2;   // the requirement: answer within 1-2 s
+
+function buildLatencyChart(latencies) {
+  if (!latencies || !latencies.length) return null;
+  const sec = (x) => x.toFixed(2).replace(".", ",") + " s";
+  const parts = LAT_PARTS.filter(([key]) => latencies.some((l) => (l[key] || 0) > 0.05));
+  const max = Math.max(3, ...latencies.map((l) => l.total || 0));
+  const card = document.createElement("section");
+  card.className = "lat-card";
+  card.innerHTML = `<div class="lat-head"><h3>Antwortzeiten <span>letztes Wort → erster Ton</span></h3>` +
+                   `<ul class="lat-legend"></ul></div><ol class="lat-rows"></ol>`;
+  const legend = card.querySelector(".lat-legend");
+  for (const [, label, color] of parts) {
+    const li = document.createElement("li");
+    li.innerHTML = `<i></i><span></span>`;
+    li.querySelector("i").style.background = color;
+    li.querySelector("span").textContent = label;
+    legend.appendChild(li);
+  }
+  const limit = document.createElement("li");
+  limit.innerHTML = `<i class="limit"></i><span>Grenze ${LAT_LIMIT_S} s</span>`;
+  legend.appendChild(limit);
+
+  const rows = card.querySelector(".lat-rows");
+  rows.style.setProperty("--limit", `${(LAT_LIMIT_S / max) * 100}%`);
+  latencies.forEach((l, i) => {
+    const li = document.createElement("li");
+    li.className = "lat-row";
+    li.tabIndex = 0;   // keyboard users reach the tooltip text too
+    const detail = parts.map(([key, label]) => `${label} ${sec(Math.max(0, l[key] || 0))}`).join(" · ");
+    li.title = `Antwort ${i + 1}: ${sec(l.total || 0)} – ${detail}`;
+    li.setAttribute("aria-label", li.title);
+    li.innerHTML = `<span class="lat-n"></span><span class="lat-track"></span><span class="lat-v"></span>`;
+    li.querySelector(".lat-n").textContent = i + 1;
+    const track = li.querySelector(".lat-track");
+    for (const [key, , color] of parts) {
+      const v = Math.max(0, l[key] || 0);
+      if (v < 0.005) continue;
+      const seg = document.createElement("i");
+      seg.style.width = `${(v / max) * 100}%`;
+      seg.style.background = color;
+      track.appendChild(seg);
+    }
+    li.querySelector(".lat-v").textContent = sec(l.total || 0);
+    rows.appendChild(li);
+  });
+  return card;
 }
 
 async function deleteCall(id, name, start) {

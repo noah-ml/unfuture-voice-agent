@@ -163,7 +163,9 @@ async def main():
             f"--use-file-for-fake-audio-capture={await founder_wav(http, args.english)}%noloop"]
         chrome = subprocess.Popen([
             CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profile}", *mic,
-            "--autoplay-policy=no-user-gesture-required", "--window-size=1280,900", "http://127.0.0.1:8000/"])
+            "--autoplay-policy=no-user-gesture-required", "--window-size=1280,900",
+            *os.environ.get("CHROME_FLAGS", "").split(),   # e.g. CHROME_FLAGS=--force-prefers-reduced-motion (no wave)
+            "http://127.0.0.1:8000/"])
         try:
             for _ in range(40):
                 try:

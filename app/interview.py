@@ -80,12 +80,14 @@ class Interview:
                 s.status = item["status"]
             s.notes = item.get("notes", s.notes)
             s.missing = item.get("missing", "") if s.status == "vague" else ""
-        asked_now = [t for t in update.get("last_question_topics", []) if t in ids]
+        # the ONE main topic of the agent's last question (D40) - a double question counts only once
+        asked_now = update.get("last_question_topic")
+        asked_now = asked_now if asked_now in ids else None
         if agent_turns > self.counted_agent_turns:
-            for topic_id in set(asked_now):
-                self.state[topic_id].asked += 1
+            if asked_now:
+                self.state[asked_now].asked += 1
             self.counted_agent_turns = agent_turns
-        self.current_topic = asked_now[0] if asked_now else None
+        self.current_topic = asked_now
         for key in self.facts:
             if update.get(key):
                 self.facts[key] = update[key]

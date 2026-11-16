@@ -4,9 +4,9 @@ from app.prompts import CALL_STARTED
 
 def update(**statuses):
     """Analyst-style update: update(team="clear", traction="vague", question=["traction"])."""
-    question = statuses.pop("question", [])
+    question = statuses.pop("question", [])   # list for readability; the analyst reports only the main topic
     return {"topics": [{"id": k, "status": v, "notes": f"Notiz {k}", "missing": "Zahlen"} for k, v in statuses.items()],
-            "last_question_topics": question, "startup": "Greenloop", "sector": "", "stage": "",
+            "last_question_topic": question[0] if question else "none", "startup": "Greenloop", "sector": "", "stage": "",
             "founder_wants_to_end": False, "conversation_finished": False}
 
 
@@ -94,3 +94,13 @@ def test_closed_vague_topic_shows_no_missing_info_so_it_is_not_asked_again():
     briefing = iv.briefing(2)
     assert "Markt & Wettbewerb: vage, abgeschlossen (schon nachgehakt)" in briefing
     assert "fehlt: Zahlen" not in briefing.split("## Deine Aufgabe")[0]                # no invitation to ask again
+
+
+def test_double_question_counts_only_for_its_main_topic():
+    """D40: "Wie weit ist das Produkt, und läuft es schon irgendwo?" must not use up traction's follow-up."""
+    iv = Interview()
+    iv.apply(update(product="clear", traction="vague", question=["product", "traction"]), agent_turns=1)
+    assert (iv.state["product"].asked, iv.state["traction"].asked) == (1, 0)
+    iv.apply(update(traction="vague", question=["traction"]), agent_turns=2)   # the real traction question
+    assert not iv.closed("traction")                                          # the follow-up is still allowed
+    assert "War die letzte Antwort zu „Traktion“ vage" in iv.briefing(founder_turns=2)

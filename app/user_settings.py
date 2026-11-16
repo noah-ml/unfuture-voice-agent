@@ -19,12 +19,16 @@ from .interview import DEFAULT_TOPICS
 
 log = logging.getLogger("settings")
 
-# "Geduld": how long the agent waits before it answers (D30, D35). Deepgram's utterance_end_ms must be >= 1000.
-# unfinished_silence_s: after a sentence without . ? ! the prepared answer waits this long for silence.
+# "Geduld": how long the agent waits before it answers (D30, D35, D38). Deepgram's utterance_end_ms must be >= 1000.
+# endpointing_ms: silence after which Deepgram reports "speech_final" (150 ms was measured too short: the agent
+#                 answered into "... ein CTO | aus der Bilderkennung", D38)
+# finalize_gap_s: Deepgram processed this much audio after the last word -> we ask it for the final text (D37;
+#                 0.35 and 0.5 s fired while a long word was still being spoken and spoilt the recognition, D39)
+# unfinished_silence_s: after a sentence without . ? ! the prepared answer waits this long for confirmed silence (D35, D39)
 PATIENCE = {
-    "fast":    {"endpointing_ms": 250, "utterance_end_ms": 1000, "unfinished_silence_s": 1.0},
-    "normal":  {"endpointing_ms": 300, "utterance_end_ms": 1000, "unfinished_silence_s": 1.5},
-    "patient": {"endpointing_ms": 600, "utterance_end_ms": 1500, "unfinished_silence_s": 2.0},
+    "fast":    {"endpointing_ms": 250, "utterance_end_ms": 1000, "finalize_gap_s": 0.7, "unfinished_silence_s": 1.0},
+    "normal":  {"endpointing_ms": 300, "utterance_end_ms": 1000, "finalize_gap_s": 0.7, "unfinished_silence_s": 1.5},
+    "patient": {"endpointing_ms": 600, "utterance_end_ms": 1500, "finalize_gap_s": 0.8, "unfinished_silence_s": 2.0},
 }
 DEEPGRAM_VOICE = {"de": "aura-2-elara-de", "en": "aura-2-thalia-en"}   # voice of the Deepgram option / fallback
 MAX_TOPICS = 10
@@ -48,7 +52,7 @@ class UserSettings(BaseModel):
     address: Literal["sie", "du"] = "sie"
     language: Literal["de", "en"] = "de"
     voice: Literal["elevenlabs", "deepgram"] = "elevenlabs"
-    patience: Literal["fast", "normal", "patient"] = "normal"
+    patience: Literal["fast", "normal", "patient"] = "fast"   # "zügig" is the standard since D38
     topics: list[TopicSetting] = Field(default_factory=_standard_topics, max_length=MAX_TOPICS)
 
     @model_validator(mode="after")

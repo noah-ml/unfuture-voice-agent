@@ -31,7 +31,7 @@ log = logging.getLogger("call")
 
 BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
 WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
-FINALIZE_AFTER_S = 0.5   # Deepgram processed this much audio after the last word -> ask it for the final text now (D37)
+HOLD_CONFIRM_MAX_S = 1.2 # held answer: wait at most this much longer for Deepgram to confirm the silence (D39)
 # Sentence without . ? ! -> the founder may be thinking: the answer is prepared at once but speaks only after
 # Settings.unfinished_silence_s of silence ("Geduld", 1-2 s, D35). The watchdog uses the same time if no end signal comes.
 
@@ -232,10 +232,10 @@ class CallSession:
         self.reply_task = asyncio.create_task(self._reply(metrics))
 
     def _should_finalize(self) -> bool:
-        """Something was said that no turn_end covers, and Deepgram has already processed FINALIZE_AFTER_S of
+        """Something was said that no turn_end covers, and Deepgram has already processed finalize_gap_s of
         audio after the last word without a new one: a real pause. Once per pause."""
         return (self.final_task is None and self.turns.has_pending_speech()
-                and self.turns.quiet_after_words() >= FINALIZE_AFTER_S
+                and self.turns.quiet_after_words() >= self.s.finalize_gap_s
                 and self.turns.heard_until != self.finalized_at)
 
     def _record_founder_turn(self, text: str) -> bool:
@@ -369,11 +369,30 @@ class CallSession:
     async def _hold_until_released(self, m: dict):
         """Speculative answer (D35): it was prepared while the founder might still be mid-sentence. The first
         sound waits until the founder has been silent for `hold_s` since the last word. If they speak again
-        before that, _stt_loop drops this answer (no sound was played yet) - nobody hears anything."""
-        wait = m["speech_end"] + m.get("hold_s", 0.0) - time.perf_counter()
-        if m.get("hold_s") and wait > 0:
-            m["held"] = wait
-            await asyncio.sleep(wait)
+        before that, _stt_loop drops this answer (no sound was played yet) - nobody hears anything.
+
+        D39: the clock alone is not enough - Deepgram reports a new word up to ~1.2 s late, so after 1 s by the
+        clock the founder may already be talking again without us knowing. The answer is released only when
+        Deepgram itself has processed `hold_s` of audio after the last word without a new one (confirmed
+        silence). If its results stall, it is released at the latest HOLD_CONFIRM_MAX_S later (never hang)."""
+        hold = m.get("hold_s", 0.0)
+        if not hold:
+            return
+        start = time.perf_counter()
+        quiet_from = m["speech_end"] + hold                      # silence by the clock
+        give_up = quiet_from + HOLD_CONFIRM_MAX_S                # Deepgram never confirmed: answer anyway
+        while True:
+            now = time.perf_counter()
+            if now >= quiet_from and self.turns.quiet_after_words() >= hold:
+                break
+            if now >= give_up:
+                log.info("held answer released without Deepgram's confirmation (%.2f s quiet confirmed)",
+                         self.turns.quiet_after_words())
+                break
+            await asyncio.sleep(0.03)                            # check again in 30 ms
+        waited = time.perf_counter() - start
+        if waited > 0.01:
+            m["held"] = waited
 
     async def _report_latency(self, m: dict, tts_start: float):
         first_audio = time.perf_counter()
@@ -520,7 +539,10 @@ class CallSession:
                     self._reply({"turn_end_seen": now, "speech_end": self.last_activity, "via": "watchdog"}))
 
     async def _interrupt(self):
-        """Barge-in: the founder talks while the agent speaks -> stop speaking immediately."""
+        """Barge-in: the founder talks while the agent speaks -> stop speaking immediately.
+        Also used when a new turn end arrives while an answer is still being prepared or held: then the
+        founder heard nothing, and the log says so (reading the Mac log must not suggest a cut-in)."""
+        heard = self.browser_playing or (self._replying() and self.reply_audio_started)
         if self._replying():
             self.reply_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -528,7 +550,8 @@ class CallSession:
         self.browser_playing = False
         await self._send({"type": "interrupt"})
         await self._status("listening")
-        log.info("agent interrupted by founder")
+        log.info("agent interrupted by founder" if heard else
+                 "prepared answer dropped - founder kept talking (nothing was played)")
 
     # ---------- server -> browser ----------
     async def _status(self, state: str):

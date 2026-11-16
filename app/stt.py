@@ -95,9 +95,11 @@ class TurnAssembler:
         self.parts, self.covered = self.parts[self.covered:], 0
 
     def force_close(self) -> list[TurnEvent]:
-        """Used by the session's watchdog when Deepgram never sent an end-of-turn signal.
-        It has already waited long enough, so the turn counts as complete."""
-        return self._close(self.last_word_end, "watchdog", complete=True)
+        """Used by the session's watchdog when Deepgram never sent an end-of-turn signal. The watchdog only saw
+        no new results for a while - Deepgram's results can come ~1.2 s apart while the founder is still
+        talking. So the turn counts as "not surely finished", even after . ? !: the answer is prepared, but
+        speaks only once Deepgram confirms the silence (D39)."""
+        return self._close(self.last_word_end, "watchdog", complete=False)
 
     def _close(self, speech_end: float, via: str, complete: bool | None = None) -> list[TurnEvent]:
         if not self.has_open_words():      # nothing new since the last turn_end (e.g. UtteranceEnd after speech_final)

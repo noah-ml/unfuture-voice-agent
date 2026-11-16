@@ -1,8 +1,8 @@
 # Plan – AI Voice-Agent (unfuture Advisory Coding Challenge)
 
-Stand: 15.11.2026 · Präsentation: in etwa 2 Tagen (genaues Datum offen)
+Stand: 16.11.2026 · Präsentation: 17.11.2026
 
-## Fortschritt (15.11.2026)
+## Fortschritt (16.11.2026)
 
 | Phase | Status | Ergebnis |
 |---|---|---|
@@ -14,14 +14,15 @@ Stand: 15.11.2026 · Präsentation: in etwa 2 Tagen (genaues Datum offen)
 | 3 Speicherung + Verlauf | ✅ | SQLite (`calls` + `messages`), REST `/api/calls`, Verlaufsansicht mit Zeitstempeln, JSON-Notfallspeicher (D25–D27) |
 | 4 Einstellungen | ✅ | 6 Einstellungen (Name, Sie/Du, Sprache DE/EN, Stimme, Geduld, Fragenkatalog), in SQLite, geprüft (D28–D31) |
 | 7 Tests + Demo | ✅ Vorbereitung | Kosten gemessen (~$0,28–0,31 pro Gespräch), 2 komplette Interviews, Demo-Ablauf im Lernguide, `clean_history.py` (D32–D34) |
-| Latenz bei Denkpausen | ✅ | Antwort wird schon in der Pause vorbereitet, spricht nach 1,5 s Stille (statt >4 s, D35); Satz mit Pause bleibt eine Nachricht (D36); bei spätem Deepgram-Ende-Signal nach 0,5 s Wortlücke „Finalize“ (D37) |
+| Latenz bei Denkpausen | ✅ | Antwort wird schon in der Pause vorbereitet, spricht nach 1,5 s Stille (statt >4 s, D35); Satz mit Pause bleibt eine Nachricht (D36); bei spätem Deepgram-Ende-Signal nach Wortlücke „Finalize“ (D37) |
+| Zügig als Standard | ✅ | Pausenwerte in 7 Browser-Gesprächen gemessen, „zügig“ Standard, Live-Ansicht ruhiger (D38); gehaltene Antwort spricht erst bei von Deepgram bestätigter Stille (D39) – 1,62–1,95 s, keine hörbare Unterbrechung |
 | Generalprobe | ⏭ Noah auf dem Mac | Checkliste im Lernguide, Abschnitt „Demo“ |
 | 5 UI/UX | wenn Zeit | |
 | 6 Bonus | wenn Zeit | Websuche zum Startup, Export |
 
 Alle Pflicht-Anforderungen sind erfüllt, die Demo ist vorbereitet. Mit Restzeit: Export (6), Mikrofon-Pegel (5).
 
-Tests: 79 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
+Tests: 84 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
 `--history-only` ohne API-Kosten, `--english`, `--settings`) · Test mit echter Stimme auf dem Mac.
 
 ## 1. Ziel in einem Satz

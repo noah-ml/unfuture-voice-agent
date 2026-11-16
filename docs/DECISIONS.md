@@ -432,3 +432,53 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   „Pilotkanzleien“). Die Wort-Lücke stammt aus der Spracherkennung selbst und ist unabhängig vom Raumrauschen.
 - **Kompromiss:** Schneller als Deepgrams Ergebnis-Takt (~1,2 s) geht es so nicht; im schlechtesten Fall ~1,3 s Pause.
   Für Produktion: ein Modell, das das Turn-Ende am Inhalt erkennt (Smart-Turn), oder ein Anbieter mit dichterem Takt.
+
+## D38 – „Zügig“ ist Standard; Pausenwerte gemessen statt geschätzt · umgesetzt (16.11.2026)
+- **Wunsch (Noah):** Die Agentin soll schneller antworten; „zügig“ wird die Standard-Einstellung. Ein erster Entwurf
+  (15.11. abends, nicht committet) verkürzte alle Stufen: Pause 150 / 200 / 400 ms, Finalize nach 0,35 / 0,4 / 0,6 s.
+- **Gemessen (7 Browser-Gespräche, 16.11.):**
+  - Mit 150 ms sprach die Agentin in „… und ein CTO ‖ aus der Bilderkennung“ hinein: Deepgram beendete den Turn an
+    einer Mikropause und setzte einen Punkt („CTO.“) – der Satz galt als fertig, die Antwort kam sofort.
+  - Finalize nach 0,35 s schlug mitten in langen Wörtern an („eine ‖ Gastronomin“, der Firmenname): Deepgram meldet ein
+    Wort erst, wenn es fast fertig gesprochen ist – bis dahin sieht es nach Stille aus (siehe D39).
+- **Entscheidung:**
+
+| Stufe | Pause (Deepgram `endpointing`) | Finalize nach Wortlücke | Halbsatz wartet auf Stille |
+|---|---|---|---|
+| **zügig (Standard)** | 250 ms | 0,7 s | 1,0 s |
+| normal | 300 ms | 0,7 s | 1,5 s |
+| geduldig | 600 ms | 0,8 s | 2,0 s |
+
+- **Ergebnis (Endstand, 2 Browser-Gespräche):** 6 Antworten in 1,62–1,95 s (vorher „normal“: 1,76–2,12 s), keine hörbare
+  Unterbrechung. Der Gewinn von „zügig“ liegt vor allem bei Halbsätzen (1,0 statt 1,5 s).
+- **Gespeicherte Einstellungen bleiben gespeichert:** Wer früher „Speichern“ gedrückt hat, behält „normal“ – einmal
+  „Zügig“ wählen oder „Standard wiederherstellen“ → „Speichern“. Die Startseite zeigt die aktive Stufe („Geduld zügig“).
+- **Live-Ansicht ruhiger (Noah, 15.11.):** Der Gesprächsstand zeigt während des Gesprächs nur Titel und Symbol; die
+  Notizen des Analysten stehen im Verlauf.
+- **Kompromiss:** Schneller als ~250 ms Pause geht mit Deepgrams Pausen-Erkennung nicht, ohne in Mikropausen
+  hineinzusprechen. Für Produktion: Turn-Ende am Inhalt erkennen (Smart-Turn, siehe D35).
+
+## D39 – Eine gehaltene Antwort spricht erst, wenn Deepgram die Stille bestätigt · umgesetzt (16.11.2026)
+- **Befund (Browser-Test mit „zügig“):** „Ich als Informatiker, eine ‖ Gastronomin …“ – ein Fehl-Ende nach „eine“, der
+  Halbsatz wurde gehalten (D35), und nach 1,0 s **nach der Uhr** sprach die Agentin – obwohl der Gründer längst
+  weiterredete. Deepgram meldet neue Wörter bis zu ~1,2 s später; nach der Uhr war es still, in Wahrheit nicht.
+  Der Gründer musste sie unterbrechen.
+- **Lösung:** Die gehaltene Antwort spricht erst, wenn (a) seit dem letzten Wort `hold_s` vergangen ist **und**
+  (b) Deepgram selbst `hold_s` Audio nach dem letzten Wort verarbeitet hat, ohne ein neues Wort zu finden
+  (`quiet_after_words`, D37) – also **bestätigte** Stille. Kommen keine Ergebnisse (Störung), spricht sie spätestens
+  1,2 s später trotzdem (`HOLD_CONFIRM_MAX_S`) – das Gespräch hängt nie.
+- **Wächter:** Schließt er einen Turn (1,0 s keine Ergebnisse), gilt der Turn jetzt immer als „nicht sicher fertig“ –
+  auch nach einem Punkt. Grund: Im Test schloss er nach „Wir sind zu dritt.“, während der Gründer weitersprach; Deepgrams
+  Ergebnisse kamen nur gerade zu selten. Die Antwort wird vorbereitet und wartet auf die Bestätigung.
+- **Finalize-Lücke 0,5 → 0,7 s (D37):** Fehlalarme mitten im Wort bei 0,35 s in 2 von 3 Gesprächen, bei 0,5 s in 1 von 2,
+  bei 0,7 s in 0 von 2 (kleine Stichprobe). Preis: Kommt Deepgrams eigenes Ende-Signal zu spät (lauter Raum, D37),
+  endet der Turn ~0,2 s später als mit 0,5 s – immer noch weit vor den 2,8–3,7 s ohne Finalize.
+- **Log ehrlich:** Wird eine Antwort abgebrochen, bevor ein Ton lief, steht im Log jetzt „prepared answer dropped –
+  founder kept talking (nothing was played)“ statt „agent interrupted by founder“. Nur echtes Hineinreden heißt
+  „interrupted“.
+- **Kosten:** Ein Fehl-Ende kostet einen abgebrochenen Claude-Aufruf (Bruchteil eines Cents); hörbar ist nichts.
+- **Kompromiss:** Halbsätze („…, eine“) bekommen ihre Antwort etwas später, wenn Deepgram langsam bestätigt (bis +1,2 s).
+- **Beobachtung:** Der Firmenname „Greenloop“ wurde in 7 Läufen nur zweimal richtig erkannt („Queen und Opers“,
+  „Nächste“, „Preen Noob“ …) – unabhängig von diesen Regeln; Deepgrams deutsches Modell kennt das Wort nicht. Für
+  Produktion: Nova-3 „keyterm prompting“ mit dem Firmennamen aus der Anmeldung.
+- **Tests:** 5 neue (84).

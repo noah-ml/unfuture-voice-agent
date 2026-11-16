@@ -41,7 +41,7 @@ class Settings:
     language: str = "de"                    # language of the conversation: STT, voice, what the agent speaks
     address: str = "sie"                    # "sie" | "du" - how the agent addresses the founder (German only)
     topics: list = field(default_factory=list)  # question catalogue [{id, title, goal}]; empty = standard six
-    patience: str = "normal"                # name of the pause preset (user_settings.PATIENCE)
+    patience: str = "fast"                  # name of the pause preset (user_settings.PATIENCE); "zügig" is standard (D38)
     llm_model: str = "claude-haiku-5-5"     # D8: fastest first sentence (fast path: speaking)
     analyst_model: str = "claude-sonnet-5-5"  # D6: background note-taker + final result (quality over speed)
     # falls back to Deepgram if key or voice is missing; TTS_PROVIDER=deepgram saves ElevenLabs credits in tests
@@ -50,6 +50,8 @@ class Settings:
     deepgram_voice: str = "aura-2-elara-de"     # D9: fallback voice
     elevenlabs_voice: str = "hpp4J3VqNfWAUOO0d1Us"  # "Bella - Professional, Bright, Warm" (listening test D14)
     elevenlabs_model: str = "eleven_v4_turbo"       # most expressive real-time model; ~0.2 s to first audio
-    endpointing_ms: int = 300               # silence that ends a founder's turn (unfinished sentences wait longer)
+    # the four pause values below = the "fast" preset; for_call() always sets them from user_settings.PATIENCE
+    endpointing_ms: int = 250               # silence that ends a founder's turn (unfinished sentences wait longer)
     utterance_end_ms: int = 1000            # backup end-of-turn signal (word-timing based)
-    unfinished_silence_s: float = 1.5       # sentence without . ? ! -> prepared answer waits for this much silence (D35)
+    unfinished_silence_s: float = 1.0       # sentence without . ? ! -> prepared answer waits for this much silence (D35)
+    finalize_gap_s: float = 0.7             # processed audio after the last word -> ask Deepgram to finalize (D37, D39)

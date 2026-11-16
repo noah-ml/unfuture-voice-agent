@@ -3,36 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060A0B">
   <title>Startup-Erstgespräch</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
   <link rel="stylesheet" href="/static/styles.css?v=__VERSION__">
 </head>
-<body data-version="__VERSION__">
+<body data-version="__VERSION__" data-state="idle">
   <div class="app">
+    <!-- design "Petrol" (16.11.2026): dark glass, topic steps on top, transcript in a centre column, floating dock -->
     <header class="top">
       <div class="brand">
-        <span class="mark" aria-hidden="true"></span>
+        <span class="mark" aria-hidden="true">M</span>
         <div>
           <div class="title">Startup-Erstgespräch</div>
           <div class="sub">mit <span id="agent-name">Mila</span> · KI-Analystin</div>
         </div>
       </div>
       <div class="top-actions">
-        <button id="settings-btn" class="ghost" type="button" aria-pressed="false">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-          <span>Einstellungen</span>
-        </button>
+        <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="status-text">Bereit</span></div>
         <button id="history-btn" class="ghost" type="button" aria-pressed="false">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span id="history-label">Verlauf</span>
         </button>
-        <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="status-text">Bereit</span></div>
+        <button id="settings-btn" class="ghost" type="button" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <span>Einstellungen</span>
+        </button>
       </div>
     </header>
 
     <div class="stage">
+      <nav class="topics" aria-label="Gesprächsstand">
+        <ol id="topic-list" class="topic-list compact"></ol>
+        <p id="topic-progress" class="topic-progress"></p>
+      </nav>
+
       <main id="transcript" class="transcript" aria-live="polite">
         <div id="empty" class="empty">
           <h1 id="empty-title">Erzählen Sie von Ihrem Startup</h1>
@@ -41,11 +48,6 @@
           <p class="setup"><span id="setup-summary"></span> <button id="setup-change" class="linkish" type="button">ändern</button></p>
         </div>
       </main>
-
-      <aside class="topics" aria-label="Gesprächsstand">
-        <div class="topics-head">Gesprächsstand</div>
-        <ol id="topic-list" class="topic-list compact"></ol>
-      </aside>
     </div>
 
     <!-- history: list of stored calls (left) and the selected call (right); replaces the call view while open -->
@@ -125,16 +127,19 @@
     </section>
 
     <footer class="bottom">
-      <div id="latency" class="latency" hidden>
-        <span class="lat-label">Letzte Antwort nach</span>
-        <span id="lat-total" class="lat-total">–</span>
-        <span id="lat-parts" class="lat-parts"></span>
+      <div class="dock">
+        <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <div id="latency" class="latency" hidden>
+          <span class="lat-label">Letzte Antwort nach</span>
+          <span id="lat-total" class="lat-total">–</span>
+        </div>
+        <button id="call" class="call" type="button" data-mode="start">
+          <svg class="icon icon-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <svg class="icon icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+          <span id="call-label">Gespräch starten</span>
+        </button>
       </div>
-      <button id="call" class="call" type="button" data-mode="start">
-        <svg class="icon icon-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-        <svg class="icon icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
-        <span id="call-label">Gespräch starten</span>
-      </button>
+      <div id="lat-parts" class="lat-parts"></div>
       <div id="error" class="error" role="alert" hidden></div>
       <div class="version">Version __VERSION__<span id="voice"></span></div>
     </footer>

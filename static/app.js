@@ -185,12 +185,14 @@ function send(event) {
 function clearTranscript() {
   $("#transcript").innerHTML = "";
   $("#latency").hidden = true;
+  $("#lat-parts").textContent = "";
 }
 
 // one speech bubble; used live (#transcript) and for past calls (history view)
 function addMessage(role, container = $("#transcript"), who = role === "agent" ? $("#agent-name").textContent : founderLabel()) {
   const msg = document.createElement("div");
   msg.className = `msg ${role}`;
+  msg.dataset.initial = (who || "?").trim().charAt(0).toUpperCase();   // avatar letter (CSS ::before)
   msg.innerHTML = `<div class="who"></div><div class="bubble"></div><div class="meta"></div>`;
   msg.querySelector(".who").textContent = who;
   container.appendChild(msg);
@@ -207,7 +209,9 @@ function showUser(text, interim) {
 
 function showAgent(sentence, turn) {
   if (!call.agentMsg || call.agentTurn !== turn) {
+    for (const m of document.querySelectorAll("#transcript .msg.agent.current")) m.classList.remove("current");
     call.agentMsg = addMessage("agent");
+    call.agentMsg.classList.add("current");   // the newest reply gets the accent avatar
     call.agentTurn = turn;
   }
   const bubble = call.agentMsg.querySelector(".bubble");
@@ -221,7 +225,7 @@ function showLatency(ev) {
   if (ev.held > 0.05) parts += ` · Warten auf Satzende ${s(ev.held)}`;   // unfinished sentence (D35)
   $("#latency").hidden = false;
   $("#lat-total").textContent = s(ev.total);
-  $("#lat-parts").textContent = `(${parts})`;
+  $("#lat-parts").textContent = parts;   // under the dock
   if (call.agentMsg) call.agentMsg.querySelector(".meta").textContent = `Antwort nach ${s(ev.total)}`;
 }
 
@@ -246,6 +250,10 @@ function renderTopics(topics, list = $("#topic-list")) {
     li.querySelector(".tag").textContent = tag;
     li.querySelector(".notes").textContent = t.notes || "";
     list.appendChild(li);
+  }
+  if (list.id === "topic-list") {   // live view: "2 von 6 Themen geklärt" under the steps
+    const clear = topics.filter((t) => t.status === "clear").length;
+    $("#topic-progress").textContent = `${clear} von ${topics.length} Themen geklärt`;
   }
 }
 
@@ -673,6 +681,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
 function setStatus(state) {
   const el = $("#status");
   el.dataset.state = state;
+  document.body.dataset.state = state;   // the dock's wave follows it (speaking = moving bars)
   $("#status-text").textContent = STATUS_TEXT[state] || state;
 }
 

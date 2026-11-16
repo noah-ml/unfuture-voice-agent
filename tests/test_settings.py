@@ -16,7 +16,8 @@ def temp_storage(tmp_path, monkeypatch):
 def test_defaults_are_the_standard_setup():
     s = user_settings.for_call(user_settings.UserSettings())
     assert (s.agent_name, s.language, s.address, s.tts_provider) == ("Mila", "de", "sie", "elevenlabs")
-    assert (s.endpointing_ms, s.unfinished_silence_s) == (300, 1.5)
+    assert s.patience == "fast"
+    assert (s.endpointing_ms, s.unfinished_silence_s, s.finalize_gap_s) == (250, 1.0, 0.7)
     assert [t["id"] for t in s.topics] == [t.id for t in DEFAULT_TOPICS]
 
 
@@ -49,7 +50,7 @@ def test_broken_stored_settings_fall_back_to_defaults():
 
 def test_patience_and_language_change_the_call_settings():
     s = user_settings.for_call(user_settings.UserSettings(patience="patient", language="en", voice="deepgram"))
-    assert (s.endpointing_ms, s.utterance_end_ms, s.unfinished_silence_s) == (600, 1500, 2.0)
+    assert (s.endpointing_ms, s.utterance_end_ms, s.unfinished_silence_s, s.finalize_gap_s) == (600, 1500, 2.0, 0.8)
     assert (s.language, s.tts_provider, s.deepgram_voice) == ("en", "deepgram", "aura-2-thalia-en")
 
 
@@ -97,3 +98,11 @@ def test_result_fields_of_topics_not_in_the_catalogue_are_set_by_code():
     assert result["further_topics"] == "Geschäftsmodell: Abo"    # own topic present -> kept
     standard = apply_catalogue({"further_topics": "irgendwas"}, Interview())
     assert standard["further_topics"] == "keine"                 # no own topics -> always "keine"
+
+
+def test_runtime_defaults_match_the_standard_preset():
+    """config.Settings() (scripts, tests) waits exactly like the standard 'Geduld' of the page (D38)."""
+    from app.config import Settings
+    preset = user_settings.PATIENCE[user_settings.UserSettings().patience]
+    assert Settings().patience == user_settings.UserSettings().patience
+    assert {k: getattr(Settings(), k) for k in preset} == preset

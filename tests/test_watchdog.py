@@ -39,6 +39,13 @@ def test_words_without_end_signal_get_closed():
     assert s._watchdog_action(200.0) == "close_turn"
     events = s.turns.force_close()
     assert [(e.kind, e.text, e.via) for e in events] == [("turn_end", "und dann haben wir", "watchdog")]
+    assert events[0].complete is False   # unfinished: held until Deepgram confirms the silence (D39)
+
+
+def test_watchdog_close_waits_for_confirmed_silence_even_after_a_full_stop():
+    s = session()   # browser test: "Wir sind zu dritt." closed by the watchdog - the founder was still talking
+    s.turns.parts = ["Wir sind zu dritt."]
+    assert s.turns.force_close()[0].complete is False
 
 
 def test_words_without_any_end_signal_are_closed_after_the_thinking_pause():
@@ -59,10 +66,11 @@ def test_patient_setting_waits_longer_for_unfinished_sentences():
 async def test_unfinished_sentence_answer_is_held_until_the_silence_is_long_enough():
     import time
     s = session(unfinished_silence_s=0.3)
+    s.turns.heard_until, s.turns.processed_until = 10.0, 11.0   # Deepgram confirms 1 s without a word
     now = time.perf_counter()
     held = {"speech_end": now - 0.1, "hold_s": 0.3}           # last word 0.1 s ago -> wait ~0.2 s
     await s._hold_until_released(held)
-    assert 0.15 < held["held"] < 0.25
+    assert 0.15 < held["held"] < 0.3
     assert time.perf_counter() - now >= 0.18
     late = {"speech_end": time.perf_counter() - 1.0, "hold_s": 0.3}   # silence already long enough
     await s._hold_until_released(late)
@@ -70,6 +78,35 @@ async def test_unfinished_sentence_answer_is_held_until_the_silence_is_long_enou
     complete = {"speech_end": time.perf_counter(), "hold_s": 0.0}     # finished sentence: never held
     await s._hold_until_released(complete)
     assert "held" not in complete
+
+
+@pytest.mark.asyncio
+async def test_held_answer_waits_until_deepgram_confirms_the_silence():
+    """D39: by the clock the founder is quiet, but Deepgram has not yet processed that audio - wait for it."""
+    import asyncio
+    import time
+    s = session()
+    s.turns.heard_until, s.turns.processed_until = 10.0, 10.2   # only 0.2 s confirmed so far
+    m = {"speech_end": time.perf_counter() - 1.0, "hold_s": 0.5}  # 1 s by the clock
+
+    async def deepgram_result_arrives():
+        await asyncio.sleep(0.2)
+        s.turns.processed_until = 10.6                            # now 0.6 s confirmed
+
+    asyncio.create_task(deepgram_result_arrives())
+    await s._hold_until_released(m)
+    assert 0.18 < m["held"] < 0.35
+
+
+@pytest.mark.asyncio
+async def test_held_answer_is_released_if_deepgram_never_confirms():
+    import time
+    from app.session import HOLD_CONFIRM_MAX_S
+    s = session()
+    s.turns.heard_until, s.turns.processed_until = 10.0, 10.0   # no result after the last word at all
+    m = {"speech_end": time.perf_counter() - 0.5, "hold_s": 0.5}
+    await s._hold_until_released(m)
+    assert HOLD_CONFIRM_MAX_S - 0.05 < m["held"] < HOLD_CONFIRM_MAX_S + 0.15
 
 
 def test_nothing_to_do_at_the_very_start():
@@ -95,14 +132,29 @@ async def test_once_the_agent_answers_a_new_founder_turn_starts():
     assert s.turn_no == 2 and s.messages[-1]["content"] == "Ich bin der CEO."
 
 
-def test_finalize_is_requested_once_per_pause_after_half_a_second_without_words():
+def test_finalize_is_requested_once_per_pause_after_the_word_gap():
     from tests.test_turns import result
-    s = session()
-    s.turns.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.2)))
-    assert not s._should_finalize()                                    # only 0.3 s after the last word
-    s.turns.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.5)))   # Deepgram repeats the segment's text
-    assert s._should_finalize()                                        # 0.6 s processed without a new word
+    s = session()                                                      # finalize_gap_s 0.7 (D39)
+    s.turns.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.4)))
+    assert not s._should_finalize()                                    # only 0.5 s after the last word
+    s.turns.feed(result("Wir sind zu dritt", end=1.9, window=(0.0, 2.7)))   # Deepgram repeats the segment's text
+    assert s._should_finalize()                                        # 0.8 s processed without a new word
     s.finalized_at = s.turns.heard_until
     assert not s._should_finalize()                                    # already asked for this pause
-    s.turns.feed(result("Wir sind zu dritt und", end=3.0, window=(0.0, 3.6)))
+    s.turns.feed(result("Wir sind zu dritt und", end=3.0, window=(0.0, 3.8)))
     assert s._should_finalize()                                        # new words, new pause -> ask again
+
+
+@pytest.mark.asyncio
+async def test_cancelling_an_answer_nobody_heard_is_not_logged_as_an_interruption(caplog):
+    import asyncio
+    import logging
+    s = session()
+    s.reply_task = asyncio.create_task(asyncio.sleep(10))   # answer still prepared/held, no audio yet
+    with caplog.at_level(logging.INFO, logger="call"):
+        await s._interrupt()
+    assert "nothing was played" in caplog.text
+    s.browser_playing = True                                  # audio is playing: a real barge-in
+    with caplog.at_level(logging.INFO, logger="call"):
+        await s._interrupt()
+    assert "agent interrupted by founder" in caplog.text

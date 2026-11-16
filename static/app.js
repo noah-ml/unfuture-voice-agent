@@ -480,7 +480,7 @@ function costLine(cost) {
 const LANGUAGE_NAME = { de: "Deutsch", en: "English" };
 const PATIENCE_NAME = { fast: "zügig", normal: "normal", patient: "geduldig" };
 const PATIENCE_HINT = {
-  fast: "Antwortet nach 0,25 s Pause; mitten im Satz spricht sie nach 1 s Stille. Am schnellsten – fällt aber eher ins Wort.",
+  fast: "Standard. Antwortet nach 0,25 s Pause; mitten im Satz spricht sie nach 1 s Stille. Am schnellsten – fällt aber eher ins Wort.",
   normal: "Antwortet nach 0,3 s Pause; mitten im Satz („… und ich bringe Erfahrung in“) spricht sie nach 1,5 s Stille.",
   patient: "Antwortet nach 0,6 s Pause; mitten im Satz spricht sie nach 2 s Stille. Für Gründer, die beim Sprechen " +
            "nachdenken – jede Antwort kommt dafür etwas später.",

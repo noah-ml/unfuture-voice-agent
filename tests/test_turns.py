@@ -75,10 +75,10 @@ def test_utterance_end_closes_an_unfinished_sentence_as_incomplete():
         ("turn_end", "ich bringe Erfahrung in", False, "utterance_end")]
 
 
-def test_watchdog_close_counts_as_complete():
-    t = TurnAssembler()   # it has already waited long enough
+def test_watchdog_close_keeps_an_unfinished_sentence_unfinished():
+    t = TurnAssembler()   # D39: Deepgram may just be slow while the founder is still talking
     t.feed(result("und dann haben wir", is_final=True, end=1.0))
-    assert [(e.via, e.complete) for e in t.force_close()] == [("watchdog", True)]
+    assert [(e.via, e.complete) for e in t.force_close()] == [("watchdog", False)]
 
 
 def test_utterance_end_closes_a_turn_when_speech_final_never_came():

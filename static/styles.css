@@ -78,6 +78,11 @@ body { background: var(--bg); color: var(--ink); font-family: var(--f-body); fon
 .topic[data-status="clear"] .tag { color: var(--good); }
 .topic .notes { font-size: 13px; color: var(--muted); line-height: 1.4; }
 .topic .notes:empty { display: none; }
+/* live view: only titles and icons (Noah, 15.11.) - the notes stay in the history view */
+.topic-list.compact { gap: 14px; }
+.topic-list.compact .topic { align-items: center; }
+.topic-list.compact .notes { display: none; }
+.topic-list.compact .tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* result card at the end of the call */
 .result { align-self: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: grid; gap: 12px; }

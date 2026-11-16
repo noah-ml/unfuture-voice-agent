@@ -126,10 +126,15 @@ class Interview:
         lines.append("Reagiere kurz auf die letzte Antwort des Gründers. Stelle dann genau eine Frage "
                      "zu genau einer Sache:")
         if current and not self.closed(current.id):
+            # "vage" measured against the topic's goal (D41): with only "war sie vage?" Haiku also asked again
+            # after complete answers (17/30 in followup_eval.py --topics), e.g. market size after the full answer
             missing = self.state[current.id].missing
             hint = f" (fehlt: {missing})" if missing else ""
-            lines.append(f"- War die letzte Antwort zu „{current.title}“ vage{hint}, hake genau einmal konkret "
-                         "nach (Zahl, Zeitraum oder Beispiel).")
+            goal = f" (Ziel: {current.goal})" if current.goal else ""
+            lines.append(f"- Prüfe die letzte Antwort zu „{current.title}“ am Ziel des Themas{goal}. Fehlen "
+                         "Kernangaben – keine Zahl, kein Zeitraum, nur allgemeine Worte wie „ein paar“ oder "
+                         f"„riesig“{hint} –, hake genau einmal konkret nach (Zahl, Zeitraum oder Beispiel). Sind "
+                         "die Kernangaben da, hake nicht nach: Details klärt das Team später.")
             first = "- Sonst frage"
         else:
             first = "- Frage"

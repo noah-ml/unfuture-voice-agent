@@ -52,12 +52,13 @@ bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctr
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest                # 79 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen, Kosten
+.venv\Scripts\python -m pytest                # 85 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen, Kosten
 .venv\Scripts\python scripts\e2e_call.py      # komplettes simuliertes Interview gegen den laufenden Server
 .venv\Scripts\python scripts\browser_test.py  # echter Chrome mit Fake-Mikrofon: Seite, Checkliste, Stopp, Verlauf, Screenshots
 .venv\Scripts\python scripts\browser_test.py --history-only  # nur die Verlaufsansicht (ohne Gespräch, ohne API-Kosten)
 .venv\Scripts\python scripts\browser_test.py --english       # englischer Gründer, Einstellung Sprache = English
 .venv\Scripts\python scripts\browser_test.py --settings "{\"address\": \"du\"}"  # beliebige Einstellungen für einen Lauf
+.venv\Scripts\python scripts\followup_eval.py --topics   # hakt Mila bei vagen Antworten nach, bei klaren nicht? (echte Modelle, < 20 Cent)
 ```
 Geänderte Einstellungen stellt der Browser-Test danach wieder her.
 Unten auf der Seite steht die Code-Version; ist ein Browser-Tab älter als der Server, lädt er sich selbst neu.
@@ -80,5 +81,5 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 | `app/user_settings.py` | Einstellungen: prüfen (Pydantic), laden/speichern, in die Settings eines Gesprächs umwandeln |
 | `app/usage.py` | Verbrauch pro Gespräch messen (Tokens, Audio-Sekunden, Zeichen) und Kosten ausrechnen |
 | `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte, Verlauf, Einstellungen |
-| `scripts/` | Messungen (Latenz, Stimmen, Tempo), End-to-End- und Browser-Test, Mac-Paket, Verlauf aufräumen |
-| `docs/` | Plan und Entscheidungslog (D1–D37) |
+| `scripts/` | Messungen (Latenz, Stimmen, Tempo), End-to-End- und Browser-Test, Nachhak-Test, Mac-Paket, Verlauf aufräumen |
+| `docs/` | Plan und Entscheidungslog (D1–D41) |

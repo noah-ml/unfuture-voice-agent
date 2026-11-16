@@ -548,3 +548,32 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   wieder passiert; `scripts/ui_screens.py` macht kostenlos Bildschirmfotos (Start, Einstellungen, Gespräch, Handy).
 - **Kontraste:** Fließtext und Hinweise ≥ 6,5:1 auf dem dunklen Grund, Stopp-Knopf 4,6:1; Handy-Breite ohne
   seitliches Scrollen, Kopfzeilen-Knöpfe dort nur als Symbol (Name bleibt für Screenreader).
+
+## D43 – Welle folgt der echten Stimme; Hauptseite ohne Technik-Zahlen; keine Unschärfe · umgesetzt (16.11.2026)
+- **Wunsch (Noah, nach Installation von D42 auf dem Mac):** schickere Animation, wenn Mila spricht; Versionsnummer und
+  Antwortzeit weg von der Hauptseite – Version in die Einstellungen, Antwortzeiten in den Verlauf.
+- **Animation:** Die 24 Balken in der Steuerleiste zeigen die **echte** Lautstärke pro Frequenzband (Web-Audio
+  `AnalyserNode`): Milas Stimme (helles Mint mit Leuchten, die Leiste „atmet“ mit ihrer Lautstärke) bzw. das Mikrofon
+  des Gründers (gedämpftes Mint) – also nebenbei der Mikrofon-Pegel aus Phase 5. Um Milas Avatar laufen Wellenringe,
+  solange sie spricht. Bei „Bewegung reduzieren“ im Betriebssystem bleibt alles ruhig.
+- **Hauptseite:** keine Version, keine Antwortzeit mehr. **Einstellungen:** Version als kleines Abzeichen oben rechts.
+  **Verlauf:** neues Diagramm „Antwortzeiten“ – ein Balken pro Antwort, aufgeteilt in Pause erkennen · Claude · Stimme
+  (· Warten auf Satzende), gestrichelte Linie bei 2 s, Wert rechts, Tooltip mit allen Zahlen. Farben aus einer geprüften
+  Palette (Kontrast, Farbsehschwäche, Helligkeit – per Validator, nicht nach Auge).
+- **Gemessen – die Animation hat die Antworten verlangsamt (Browser-Test ohne Grafikkarte):**
+
+| Aufbau | Antworten | Pause erkennen |
+|---|---|---|
+| Welle an, mit Glas-Unschärfe | 1,49–2,85 s (7) | 2× spätes Ende-Signal (1,51 / 1,87 s), 1× 0,79 s |
+| Welle aus | 1,56–1,66 s (6) | 0,56–0,60 s |
+| **Welle an, ohne Unschärfe** | **1,51–1,85 s (6)** | **0,51–0,59 s** |
+
+- **Ursache und Lösung:** Jedes Animationsbild zwang den Browser, die Unschärfe (`backdrop-filter`) unter der Leiste
+  neu zu berechnen – Rechenzeit, die beim Weiterreichen des Mikrofons fehlte. Kopfzeile und Leiste liegen aber in eigenen
+  Zeilen, dahinter ist nur der gleichmäßige Farbverlauf: Unschärfe ändert dort nichts Sichtbares. Also weg damit; das
+  Glas entsteht aus halbtransparenter Fläche und feiner Kante. Zusätzlich: Das Leuchten ist eine eigene Ebene, von der
+  nur die Deckkraft wechselt, und die Balken werden 30× statt 60× pro Sekunde gesetzt (CSS glättet dazwischen).
+- **Kompromiss:** Gemessen auf dem PC ohne Grafikkarte (schlechtester Fall); der Mac rechnet so etwas auf der
+  Grafikkarte. Lehre: Auch „nur Optik“ an der Latenz-Anforderung messen.
+- **Tests:** Browser-Test setzt Chrome-Flags über `CHROME_FLAGS` (z. B. `--force-prefers-reduced-motion` = ohne Welle);
+  `ui_screens.py` fotografiert jetzt auch das Antwortzeiten-Diagramm.

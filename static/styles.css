@@ -1,6 +1,6 @@
 /* Design "Petrol" (16.11.2026, chosen by Noah from the UX variants): dark glass, soft teal glows,
    topic steps on top, transcript in a centre column, floating dock at the bottom.
-   Performance: real blur (backdrop-filter) only on header and dock - bubbles are just translucent. */
+   Performance: no backdrop-filter anywhere - the glass look comes from translucent fills and thin borders (D43). */
 :root {
   --bg: #060A0B;
   --ink: #E6ECEC;
@@ -42,8 +42,9 @@ body {
 /* ---------- header (glass bar) ---------- */
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
        padding: 16px clamp(16px, 3vw, 32px);
-       background: rgba(255, 255, 255, 0.025); border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-       backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+       background: rgba(255, 255, 255, 0.025); border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+/* No backdrop-filter (blur) on header and dock: they sit in their own rows, behind them is only the smooth gradient,
+   so blur changes nothing visible - but it made every animation frame expensive (measured: slower answers, D43). */
 .brand { display: flex; align-items: center; gap: 12px; }
 .mark { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
         background: var(--glass-strong); border: 1px solid rgba(255, 255, 255, 0.14); color: var(--ink-strong);
@@ -201,6 +202,8 @@ body {
 .settings-view { overflow-y: auto; min-height: 0; padding: 24px 16px 32px; }
 .settings-form { max-width: 720px; margin: 0 auto; display: grid; gap: 24px; }
 .form-head { display: grid; gap: 4px; }
+.form-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.form-title .version { padding: 3px 10px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); }
 .form-head h2 { font-family: var(--f-display); font-size: 1.5rem; margin: 0; color: var(--ink-strong); }
 .field { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
 .field > label, .field > legend { font-weight: 600; font-size: 15px; padding: 0; color: var(--ink-strong); }
@@ -236,29 +239,36 @@ body {
 .form-msg { font-size: 14px; min-height: 1.4em; margin: 0; }
 .form-msg[data-kind="error"] { color: var(--danger); }
 
-/* ---------- bottom: floating glass dock ---------- */
+/* ---------- bottom: floating glass dock (no version, no response times: Noah, 16.11.) ---------- */
 .bottom { display: grid; gap: 8px; justify-items: center;
           padding: 4px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
-.dock { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; padding: 8px 8px 8px 22px;
+.dock { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; padding: 8px 8px 8px 24px;
         border-radius: 999px; background: rgba(12, 20, 22, 0.55); border: 1px solid rgba(255, 255, 255, 0.10);
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-        backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); }
-.wave { display: inline-flex; align-items: center; gap: 4px; height: 24px; }
-.wave i { width: 3px; height: 6px; border-radius: 2px; background: #3E4B4D; }
-body[data-state="listening"] .wave i { background: rgba(94, 234, 212, 0.45); }
-body[data-state="speaking"] .wave i { background: var(--accent); animation: bar 0.9s ease-in-out infinite alternate; }
-body[data-state="thinking"] .wave i { background: rgba(245, 184, 106, 0.6); }
-.wave i:nth-child(2) { animation-delay: -0.15s; } .wave i:nth-child(3) { animation-delay: -0.45s; }
-.wave i:nth-child(4) { animation-delay: -0.3s; }  .wave i:nth-child(5) { animation-delay: -0.6s; }
-.wave i:nth-child(6) { animation-delay: -0.2s; }  .wave i:nth-child(7) { animation-delay: -0.5s; }
-.wave i:nth-child(8) { animation-delay: -0.1s; }  .wave i:nth-child(9) { animation-delay: -0.35s; }
-@keyframes bar { from { height: 4px; } to { height: 22px; } }
-@media (prefers-reduced-motion: reduce) { .wave i, .status .dot { animation: none !important; } }
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); }
+/* glow while Mila speaks: a separate layer whose OPACITY follows her loudness. Opacity and transform are handled by
+   the graphics card - the blurred glass dock itself is never repainted, so the microphone path stays fast. */
+.dock-glow { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity;
+             box-shadow: 0 0 46px 4px rgba(94, 234, 212, 0.32), inset 0 0 0 1px rgba(94, 234, 212, 0.45);
+             transition: opacity 0.12s linear; }
 
-.latency { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lat-total { color: var(--ink-strong); font-weight: 600; }
-.lat-parts { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; text-align: center; }
-.lat-parts:empty { display: none; }
+/* voice wave: 24 bars set by app.js from the real audio (Mila = bright mint with glow, founder = soft mint) */
+.wave { display: inline-flex; align-items: center; gap: 3px; height: 32px; }
+.wave i { width: 3px; height: 32px; border-radius: 2px; background: #3E4B4D; transform: scaleY(0.12);
+          transition: transform 90ms linear, background-color 0.3s; will-change: transform; }
+.wave[data-source="founder"] i { background: rgba(94, 234, 212, 0.5); }
+.wave[data-source="agent"] i { background: linear-gradient(180deg, #D3FBF4 0%, #5EEAD4 45%, #14B8A6 100%);
+                               box-shadow: 0 0 10px rgba(94, 234, 212, 0.55); }
+
+/* Mila's newest reply: soft ripples around her avatar while she speaks */
+.msg.agent.current::after { content: ""; position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%;
+                            border: 2px solid var(--accent); opacity: 0; pointer-events: none; }
+body[data-state="speaking"] .msg.agent.current::after { animation: ripple 1.6s ease-out infinite; }
+body[data-state="speaking"] .msg.agent.current::before { box-shadow: 0 0 18px rgba(94, 234, 212, 0.55); }
+@keyframes ripple { from { transform: scale(1); opacity: 0.7; } to { transform: scale(2.1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .status .dot, .msg.agent.current::after { animation: none !important; }
+  .wave i, .dock-glow { transition: none; }
+}
 
 .call { font: inherit; font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 24px;
         border-radius: 999px; cursor: pointer; border: 0; background: var(--accent); color: var(--accent-ink); transition: transform 0.1s; }
@@ -270,4 +280,25 @@ body[data-state="thinking"] .wave i { background: rgba(245, 184, 106, 0.6); }
 .icon-stop { fill: currentColor; stroke: none; }
 .call[data-mode="stop"] .icon-mic, .call:not([data-mode="stop"]) .icon-stop { display: none; }
 .error { font-size: 14px; color: var(--danger); text-align: center; max-width: 70ch; }
-.version { font-size: 12px; color: var(--faint); }
+.version { font-size: 12px; color: var(--faint); margin: 0; font-variant-numeric: tabular-nums; }
+
+/* ---------- history: response time per answer (stacked bars, 2 px gaps, 2 s limit line) ---------- */
+.lat-card { background: var(--glass); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; display: grid; gap: 14px; }
+.lat-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px 20px; }
+.lat-head h3 { margin: 0; font-family: var(--f-display); font-size: 1.05rem; font-weight: 600; color: var(--ink-strong); }
+.lat-head h3 span { font-family: var(--f-body); font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.lat-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+.lat-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.lat-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.lat-legend i.limit { width: 14px; height: 0; border-radius: 0; border-top: 1px dashed rgba(255, 255, 255, 0.55); }
+.lat-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lat-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 64px; gap: 12px; align-items: center; min-height: 22px;
+           border-radius: 6px; padding: 0 4px; }
+.lat-row:hover, .lat-row:focus-visible { background: rgba(255, 255, 255, 0.05); outline: none; }
+.lat-n { font-size: 12px; color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+.lat-track { position: relative; display: flex; gap: 2px; height: 10px; }
+.lat-track i { height: 100%; flex: none; }
+.lat-track i:last-child { border-radius: 0 4px 4px 0; }   /* rounded data end, square baseline */
+.lat-track::after { content: ""; position: absolute; left: var(--limit); top: -5px; bottom: -5px;
+                    border-left: 1px dashed rgba(255, 255, 255, 0.45); }
+.lat-v { font-size: 13px; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }

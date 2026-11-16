@@ -1,6 +1,6 @@
 # Plan – AI Voice-Agent (unfuture Advisory Coding Challenge)
 
-Stand: 16.11.2026 · Präsentation: 17.11.2026 · Mac bestätigt auf a9d61af8; neues Design als neue Version (Mac-Test offen)
+Stand: 16.11.2026 · Präsentation: 17.11.2026 · Mac bestätigt auf a9d61af8; Design D42 auf dem Mac bestätigt (8acd4902); D43 als neue Version (Mac-Test offen)
 
 ## Fortschritt (16.11.2026)
 
@@ -19,6 +19,7 @@ Stand: 16.11.2026 · Präsentation: 17.11.2026 · Mac bestätigt auf a9d61af8; n
 | Nachhaken bei „ein paar Kunden“ | ✅ | Generalprobe auf dem Mac ✅; Doppelfrage verbrauchte die Nachfrage – eine Frage zählt jetzt nur für ihr Hauptthema (D40), nachgespielt 0/5 → 5/5 |
 | Nachhaken bei allen Themen | ✅ | vage Antworten 60/60 nachgehakt; nach klaren Antworten nicht mehr unnötig (17/30 → 5/30, nur Runde), Maßstab = Ziel des Themas (D41) |
 | 5 UI/UX: Design „Petrol“ | ✅ | 3 Entwürfe auf Design-Leinwand → Noah wählt A dunkel/Glas „Petrol“; nur `static/` geändert, Seite scrollt nie mehr (D42) |
+| Welle + Hauptseite aufgeräumt | ✅ | Balken folgen echter Stimme/Mikrofon, Version in Einstellungen, Antwortzeiten-Diagramm im Verlauf; Unschärfe entfernt, weil sie die Antworten bremste (D43) |
 | Generalprobe | ✅ Noah auf dem Mac (16.11.) | lief gut bis auf das fehlende Nachhaken → D40 |
 | 5 UI/UX | ✅ Design (D42) | Mikrofon-Pegel bewusst nicht gebaut |
 | 6 Bonus | wenn Zeit | Websuche zum Startup, Export |

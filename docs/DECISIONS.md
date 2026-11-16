@@ -526,3 +526,25 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Nachfrage auf „ein paar Kunden“ (1,78–1,93 s).
 - **Kompromiss:** Ein kleines Modell entscheidet „vage oder nicht“ – der Maßstab im Prompt verschiebt die Quote, garantiert
   sie nicht. Die Obergrenze („höchstens einmal nachhaken“) bleibt im Code.
+
+## D42 – Neues Design „Petrol“: dunkles Glas, Themen oben, schwebende Steuerleiste · umgesetzt (16.11.2026)
+- **Wunsch (Noah):** „super clean and modern UX“. Vorgehen: drei Richtungen als Entwürfe auf einer Design-Leinwand
+  (A ruhig & hell, B Stimme im Mittelpunkt, C Analysten-Cockpit) → Noah wählte A, aber dunkel, gläsern, mit Verlauf →
+  zwei Farbwelten (Mitternacht, Petrol) → **Petrol**.
+- **Was sich ändert (nur `static/`):** fast schwarzer Grund mit drei weichen Petrol-/Grün-Lichtern; Kopfzeile und
+  Steuerleiste aus Glas (Unschärfe); die sechs Themen als Schritte oben („2 von 6 Themen geklärt“), offene Nachfrage
+  bernsteinfarben; Transkript als ruhige Mittelspalte – Mila ohne Sprechblase mit Avatar (die neueste Antwort in Mint),
+  der Gründer auf Glas rechts; unten eine schwebende Leiste mit Wellenanzeige (bewegt sich, solange Mila spricht),
+  „Letzte Antwort nach …“ und dem Start-/Stopp-Knopf; die Aufschlüsselung (Pause · Claude · Stimme) darunter. Verlauf,
+  Einstellungen und Ergebnis-Karte im selben Stil. Nur noch dunkel.
+- **Bewusst:** Echte Unschärfe (`backdrop-filter`) nur auf Kopfzeile und Steuerleiste – auf jeder Sprechblase würde sie
+  den Browser bei langen Gesprächen bremsen (MacBook Air), optisch macht sie über dem ruhigen Verlauf kaum einen
+  Unterschied. Alle IDs und Klassen, die `app.js` und die Tests benutzen, sind gleich geblieben; `app.js` hat nur fünf
+  kleine Ergänzungen (Avatar-Buchstabe, neueste Antwort markiert, Themenfortschritt, Status am `body` für die Welle,
+  Aufschlüsselung unter der Leiste).
+- **Gefunden beim Testen:** Die Seite selbst ließ sich in langen Gesprächen ein Stück scrollen (Kopfzeile rutschte weg).
+  Ursache: das unsichtbare Namensfeld („Sie“) der Gründer-Nachrichten war an der Seite statt an der Nachricht
+  ausgerichtet. Fix: `position: relative` an jeder Nachricht. Der Browser-Test meldet jetzt „PAGE SCROLLS“, falls das
+  wieder passiert; `scripts/ui_screens.py` macht kostenlos Bildschirmfotos (Start, Einstellungen, Gespräch, Handy).
+- **Kontraste:** Fließtext und Hinweise ≥ 6,5:1 auf dem dunklen Grund, Stopp-Knopf 4,6:1; Handy-Breite ohne
+  seitliches Scrollen, Kopfzeilen-Knöpfe dort nur als Symbol (Name bleibt für Screenreader).

@@ -1,0 +1,103 @@
+"""Screenshots of the page without a call (no API costs): start screen, settings, phone width.
+Also reports whether anything makes the page scroll (it should never: only the transcript scrolls).
+
+Run (server must be running):  .venv\\Scripts\\python scripts\\ui_screens.py
+Screenshots land in scripts/results/browser/ (ui_start.png, ui_settings.png, ui_phone.png, ui_phone_settings.png).
+"""
+import asyncio
+import subprocess
+import sys
+from pathlib import Path
+
+import aiohttp
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_test import CHROME, OUT, PORT, Page  # noqa: E402
+
+OVERFLOW_JS = """(() => {
+  const vh = innerHeight, vw = innerWidth, de = document.documentElement;
+  const tall = [...document.querySelectorAll('body *')].filter(e => {
+    const r = e.getBoundingClientRect();
+    return r.height > 0 && (r.bottom > vh + 1 || r.right > vw + 1) && getComputedStyle(e).position !== 'fixed';
+  }).slice(0, 6).map(e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + [...e.classList].join('.')) +
+                       ' bottom=' + Math.round(e.getBoundingClientRect().bottom) + ' right=' + Math.round(e.getBoundingClientRect().right));
+  return {viewport: vw + 'x' + vh, scrollHeight: de.scrollHeight, scrollWidth: de.scrollWidth, overflowing: tall};
+})()"""
+
+
+# the live call view filled with sample content (uses the page's own functions; no server call)
+FAKE_CALL_JS = """(() => {
+  document.querySelector('#empty')?.remove();
+  const lines = [
+    ['user', 'Wir sind Greenloop aus Zürich. Wir bauen eine Kamera-Software für Kantinen.'],
+    ['agent', 'Spannende Idee. Wie weit ist das Produkt inzwischen, und läuft es schon irgendwo im Einsatz?'],
+    ['user', 'Das MVP läuft seit Mai in drei Pilotkantinen.'],
+    ['agent', 'Danke. Wer steckt hinter Greenloop, wie ist Ihr Team aufgestellt?'],
+    ['user', 'Wir sind zu dritt: ich als Informatiker, eine Gastronomin mit zehn Jahren Kantinenerfahrung und ein CTO aus der Bilderkennung.'],
+    ['agent', 'Danke, das ergänzt das Bild gut. Wie viele Kantinen nutzen Greenloop heute schon, und gibt es erste zahlende Kunden?'],
+    ['user', 'Wir haben schon ein paar Kunden, das läuft ganz gut.'],
+    ['agent', 'Das freut mich zu hören. Können Sie mir konkret sagen, wie viele Kunden es sind und seit wann Sie mit ihnen arbeiten?'],
+  ];
+  for (const [role, text] of lines) {
+    const m = addMessage(role);
+    m.querySelector('.bubble').textContent = text;
+    if (role === 'agent') m.querySelector('.meta').textContent = 'Antwort nach 1,78 s';
+  }
+  const agents = document.querySelectorAll('#transcript .msg.agent');
+  agents[agents.length - 1].classList.add('current');
+  renderTopics(DEFAULT_TOPICS.map((t, i) => ({...t, status: i < 2 ? 'clear' : i === 2 ? 'vague' : 'open', notes: '', closed: false})));
+  document.querySelector('#latency').hidden = false;
+  document.querySelector('#lat-total').textContent = '1,78 s';
+  document.querySelector('#lat-parts').textContent = 'Pause 0,66 s · Claude 0,85 s · Stimme 0,27 s';
+  setButton('stop', 'Gespräch beenden');
+  setStatus('speaking');
+  scrollDown();
+  return true;
+})()"""
+
+
+async def shot(page: Page, name: str):
+    await asyncio.sleep(0.6)
+    print(name, await page.js(OVERFLOW_JS))
+    await page.screenshot(name)
+
+
+async def main():
+    profile = OUT / "chrome-profile-ui"
+    chrome = subprocess.Popen([CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profile}",
+                               "--window-size=1280,845", "http://127.0.0.1:8000/"])
+    try:
+        async with aiohttp.ClientSession() as http:
+            targets = []
+            for _ in range(40):
+                try:
+                    async with http.get(f"http://127.0.0.1:{PORT}/json/list") as r:
+                        targets = [t for t in await r.json() if t["type"] == "page" and "8000" in t["url"]]
+                    if targets:
+                        break
+                except aiohttp.ClientError:
+                    pass
+                await asyncio.sleep(0.5)
+            async with http.ws_connect(targets[0]["webSocketDebuggerUrl"], max_msg_size=0) as ws:
+                page = Page(ws)
+                while await page.js("document.readyState") != "complete":
+                    await asyncio.sleep(0.3)
+                await shot(page, "ui_start.png")
+                await page.js("document.querySelector('#settings-btn').click()")
+                await shot(page, "ui_settings.png")
+                await page.js("document.querySelector('#settings-cancel').click()")
+                await page.js(FAKE_CALL_JS)
+                await shot(page, "ui_call.png")
+                await page.call("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+                await shot(page, "ui_phone_call.png")
+                await page.js("location.reload()")
+                await asyncio.sleep(1.5)
+                await shot(page, "ui_phone.png")
+                await page.js("document.querySelector('#settings-btn').click()")
+                await shot(page, "ui_phone_settings.png")
+    finally:
+        chrome.terminate()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

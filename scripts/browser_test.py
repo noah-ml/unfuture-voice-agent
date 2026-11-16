@@ -101,6 +101,10 @@ STATE_JS = """(() => ({
   bubbles: document.querySelectorAll('.msg').length,
   result: !!document.querySelector('.result'),
   error: document.querySelector('#error').hidden ? '' : document.querySelector('#error').textContent,
+  // the page itself must never scroll (only transcript / history / settings do): list what sticks out
+  page: document.documentElement.scrollHeight > innerHeight + 1 ? 'PAGE SCROLLS: ' + [...document.querySelectorAll('body *')]
+    .filter(e => e.getBoundingClientRect().bottom > innerHeight + 1 && e.getBoundingClientRect().height > 0)
+    .slice(0, 4).map(e => (e.id || e.className) + '@' + Math.round(e.getBoundingClientRect().bottom)).join(', ') : '',
 }))()"""
 
 
@@ -185,7 +189,7 @@ async def main():
                     await asyncio.sleep(6)
                     s = await page.js(STATE_JS)
                     print(f"   {time.perf_counter() - t0:4.0f}s  {s['status']:<20} bubbles={s['bubbles']}  "
-                          f"{' '.join(s['topics'])}  {s['error']}")
+                          f"{' '.join(s['topics'])}  {s['error']}  {s['page']}")
                 await page.screenshot("1_during_call.png")
                 print("Pressing stop ...")
                 await page.js("document.querySelector('#call').click()")

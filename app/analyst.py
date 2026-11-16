@@ -27,7 +27,9 @@ ANALYST_SYSTEM = (
     "- clear: genug für ein belastbares Bild\n"
     "notes: die Fakten des Gründers in wenigen Stichworten – nichts erfinden, nichts bewerten. "
     "missing: was bei 'vague' noch fehlt, sonst leer.\n"
-    "last_question_topics: die Themen, nach denen die LETZTE Nachricht der Analystin fragt (leer, wenn keine Frage).\n"
+    "last_question_topic: das EINE Hauptthema der LETZTEN Frage der Analystin. Fragt sie nach zwei Dingen "
+    "(z. B. 'Wie weit ist das Produkt, und läuft es schon irgendwo?'), das Thema, um das es zuerst bzw. "
+    "hauptsächlich geht. 'none', wenn sie nichts gefragt hat.\n"
     "founder_wants_to_end: true, wenn der Gründer das Gespräch beenden möchte.\n"
     "conversation_finished: true, wenn die Analystin zusammengefasst und sich verabschiedet hat.\n"
     "startup, sector, stage: Name, Branche und Phase des Startups, soweit genannt, sonst leer."
@@ -50,14 +52,16 @@ def update_schema(topic_ids: list[str]) -> dict:
         "type": "object",
         "properties": {
             "topics": {"type": "array", "items": topic},
-            "last_question_topics": {"type": "array", "items": {"type": "string", "enum": topic_ids}},
+            # ONE main topic per question (D40): a double question counted for both topics closed traction
+            # before its real question -> no follow-up on "ein paar Kunden"
+            "last_question_topic": {"type": "string", "enum": [*topic_ids, "none"]},
             "startup": {"type": "string"},
             "sector": {"type": "string"},
             "stage": {"type": "string"},
             "founder_wants_to_end": {"type": "boolean"},
             "conversation_finished": {"type": "boolean"},
         },
-        "required": ["topics", "last_question_topics", "startup", "sector", "stage",
+        "required": ["topics", "last_question_topic", "startup", "sector", "stage",
                      "founder_wants_to_end", "conversation_finished"],
         "additionalProperties": False,
     }

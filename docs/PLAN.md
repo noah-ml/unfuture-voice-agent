@@ -16,13 +16,14 @@ Stand: 16.11.2026 · Präsentation: 17.11.2026
 | 7 Tests + Demo | ✅ Vorbereitung | Kosten gemessen (~$0,28–0,31 pro Gespräch), 2 komplette Interviews, Demo-Ablauf im Lernguide, `clean_history.py` (D32–D34) |
 | Latenz bei Denkpausen | ✅ | Antwort wird schon in der Pause vorbereitet, spricht nach 1,5 s Stille (statt >4 s, D35); Satz mit Pause bleibt eine Nachricht (D36); bei spätem Deepgram-Ende-Signal nach Wortlücke „Finalize“ (D37) |
 | Zügig als Standard | ✅ | Pausenwerte in 7 Browser-Gesprächen gemessen, „zügig“ Standard, Live-Ansicht ruhiger (D38); gehaltene Antwort spricht erst bei von Deepgram bestätigter Stille (D39) – 1,62–1,95 s, keine hörbare Unterbrechung |
-| Generalprobe | ⏭ Noah auf dem Mac | Checkliste im Lernguide, Abschnitt „Demo“ |
+| Nachhaken bei „ein paar Kunden“ | ✅ | Generalprobe auf dem Mac ✅; Doppelfrage verbrauchte die Nachfrage – eine Frage zählt jetzt nur für ihr Hauptthema (D40), nachgespielt 0/5 → 5/5 |
+| Generalprobe | ✅ Noah auf dem Mac (16.11.) | lief gut bis auf das fehlende Nachhaken → D40 |
 | 5 UI/UX | wenn Zeit | |
 | 6 Bonus | wenn Zeit | Websuche zum Startup, Export |
 
 Alle Pflicht-Anforderungen sind erfüllt, die Demo ist vorbereitet. Mit Restzeit: Export (6), Mikrofon-Pegel (5).
 
-Tests: 84 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
+Tests: 85 Unit-Tests · `scripts/e2e_call.py` (simulierter Gründer) · `scripts/browser_test.py` (echter Chrome, inkl. Verlauf;
 `--history-only` ohne API-Kosten, `--english`, `--settings`) · Test mit echter Stimme auf dem Mac.
 
 ## 1. Ziel in einem Satz

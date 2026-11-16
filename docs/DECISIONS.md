@@ -159,7 +159,7 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   ist verlässlich; eine Bitte im Prompt nicht. Die Themen sind Daten → in Phase 4 als Fragenkatalog einstellbar.
 - **Wer zählt?** Das Hintergrund-Modell sagt nur, *welches* Thema die letzte Frage hatte. Gezählt wird im Code – jede
   Agent-Nachricht genau einmal, auch wenn die Analyse zweimal läuft (Test vorhanden).
-- **Kompromiss:** Eine Frage, die zwei Themen berührt, zählt für beide.
+- **Kompromiss:** Eine Frage, die zwei Themen berührt, zählt für beide. *(Abgelöst durch D40: Seit 16.11. zählt nur das Hauptthema einer Frage.)*
 
 ## D16 – Explizite Anweisung pro Antwort statt weicher Regeln · umgesetzt (Phase 2)
 - **Problem (Test 1):** Mit allgemeinen Regeln („nicht nach Geklärtem fragen“) fragte Haiku viermal nach Traktion.
@@ -482,3 +482,24 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   „Nächste“, „Preen Noob“ …) – unabhängig von diesen Regeln; Deepgrams deutsches Modell kennt das Wort nicht. Für
   Produktion: Nova-3 „keyterm prompting“ mit dem Firmennamen aus der Anmeldung.
 - **Tests:** 5 neue (84).
+
+## D40 – Eine Frage zählt nur für ihr Hauptthema · umgesetzt (16.11.2026)
+- **Befund (Noahs Generalprobe, Mac):** Auf „Wir haben schon ein paar Kunden“ hakte Mila nicht nach, sondern ging zum
+  nächsten Thema – gegen die Anforderung „hakt bei vagen Antworten einmal nach“.
+- **Ursache (Kompromiss aus D15):** Eine Doppelfrage wie „Wie weit ist das Produkt, und läuft es schon irgendwo im
+  Einsatz?“ zählte für Produkt **und** Traktion. Nach der eigentlichen Kundenfrage stand Traktion damit auf „zweimal
+  gefragt“ = abgeschlossen und im Briefing auf der Tabu-Liste – für die Nachfrage war kein Platz mehr. Derselbe Verlauf
+  steht im Browser-Test vom 15.11. (Gespräch 14: Traktion „vage, 2× gefragt“ direkt nach der ersten Kundenfrage).
+- **Lösung:** Der Analyst meldet pro Frage nur noch **ein** Hauptthema (`last_question_topic`, statt einer Liste);
+  nur dieses wird gezählt. Eine Doppelfrage verbraucht die Nachfrage des Nebenthemas nicht mehr.
+- **Gemessen** (`scripts/followup_eval.py`, echte Modelle):
+  - Nachgespielt mit echtem Analysten (Sonnet) und Mila (Haiku): Begrüßung → Doppelfrage Produkt/Einsatz → „MVP seit Mai
+    in drei Pilotkantinen“ → Kundenfrage → „ein paar Kunden“. **Alter Code: 0 von 5** Nachfragen (Traktion
+    abgeschlossen, Mila springt zum Team). **Neuer Code: 5 von 5** („Wie viele zahlende Kunden haben Sie, und seit wann?“);
+    der Analyst wählte bei der Doppelfrage jedes Mal „product“.
+  - Das Briefing selbst war nicht das Problem: Ist Traktion noch offen, hakt Mila in 48 von 48 Fällen nach (vier
+    Situationen: direkt gefragt, Doppelfrage, Notizen hinken nach, Gründer bringt Kunden selbst ein).
+  - Browser-Test danach: Nachfrage auf „ein paar Kunden“, Antworten 1,79–1,84 s.
+- **Kompromiss:** Ein Thema kann jetzt in bis zu drei Fragen vorkommen (einmal als Nebenthema, dann Frage + Nachfrage).
+  Lieber einmal mehr nachfragen als eine vage Antwort stehen lassen – die Nachfrage ist eine Pflicht-Anforderung.
+- **Tests:** 1 neuer Unit-Test (85).

@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import storage, user_settings
+from . import storage, tracing, user_settings
 from .config import APP_VERSION, ROOT
 from .session import CallSession
 
@@ -24,6 +24,7 @@ log = logging.getLogger("app")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info("voice agent version %s", APP_VERSION)
+    tracing.setup()   # Phoenix, only with PHOENIX_TRACING=1 (D44)
     imported = storage.import_json_calls()  # Phase 2 JSON calls / fallback files -> SQLite (once each)
     if imported:
         log.info("imported %d call(s) from JSON files into %s", imported, storage.DB_PATH.name)

@@ -133,6 +133,7 @@
     <footer class="bottom">
       <div class="dock">
         <span class="dock-glow" aria-hidden="true"></span>   <!-- glow layer: only its opacity changes (cheap) -->
+        <div id="orb" class="orb" aria-hidden="true"></div>   <!-- Mila's orb (React, static/orb/orb.js, D47) -->
         <span class="wave" aria-hidden="true"></span>   <!-- bars added by app.js; they follow the real audio -->
         <button id="call" class="call" type="button" data-mode="start">
           <svg class="icon icon-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -144,5 +145,6 @@
     </footer>
   </div>
   <script src="/static/app.js?v=__VERSION__"></script>
+  <script type="module" src="/static/orb/orb.js?v=__VERSION__"></script>
 </body>
 </html>

@@ -1,0 +1,18 @@
+{
+  "name": "voice-agent-orb",
+  "private": true,
+  "description": "React island for the ElevenLabs Orb (D47). Build: npm run build -> ../static/orb/orb.js",
+  "type": "module",
+  "scripts": { "build": "vite build" },
+  "dependencies": {
+    "@react-three/drei": "^10.7.0",
+    "@react-three/fiber": "^9.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^7.1.0"
+  }
+}

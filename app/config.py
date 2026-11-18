@@ -18,7 +18,7 @@ def _code_version() -> str:
     """Short fingerprint of the code: changes whenever a server or browser file changes.
     The page compares it with the server and reloads itself if it is outdated."""
     h = hashlib.sha1()
-    for path in sorted([*ROOT.glob("app/*.py"), *ROOT.glob("static/*")]):
+    for path in sorted([*ROOT.glob("app/*.py"), *ROOT.glob("static/**/*")]):   # incl. static/orb (D47)
         if path.is_file():
             h.update(path.name.encode())
             h.update(path.read_bytes().replace(b"\r\n", b"\n"))

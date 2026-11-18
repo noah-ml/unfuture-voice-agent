@@ -251,6 +251,7 @@ function restWave() {   // quiet silhouette while nobody talks
   });
   delete WAVE.dataset.source;
   DOCK_GLOW.style.opacity = "0";
+  window.orbLevels = { input: 0, output: 0 };   // orb at rest too
 }
 
 function startWave() {
@@ -274,6 +275,7 @@ function startWave() {
       bar.style.transform = `scaleY(${(0.1 + 0.9 * v * (1 - k / (WAVE_MID * 2.4))).toFixed(3)})`;
     });
     // the dock glows with her loudness (0.3 when she speaks softly, 1 when loud) - it "breathes" with the voice
+    window.orbLevels = { input: agent ? 0 : Math.min(1, voiceLevel(mic) / 120), output: Math.min(1, agentLevel / 120) };
     DOCK_GLOW.style.opacity = agent ? (0.3 + 0.7 * Math.min(1, agentLevel / 120)).toFixed(2) : "0";
   };
   call.waveFrame = requestAnimationFrame(frame);
@@ -798,6 +800,8 @@ function setStatus(state) {
   const el = $("#status");
   el.dataset.state = state;
   document.body.dataset.state = state;   // the dock's wave follows it (speaking = moving bars)
+  const orb = { listening: "listening", thinking: "thinking", saving: "thinking", speaking: "talking" }[state] ?? null;
+  window.dispatchEvent(new CustomEvent("orb-state", { detail: orb }));   // Mila's orb (D47)
   $("#status-text").textContent = STATUS_TEXT[state] || state;
 }
 

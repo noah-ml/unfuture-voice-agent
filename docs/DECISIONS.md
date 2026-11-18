@@ -675,3 +675,16 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **Kompromiss:** Zurückgehaltene Antworten kommen später (p90 bis 3,5 s bei Lukas) – lieber einmal später als dem
   Gründer ins Wort fallen. Tobias bleibt schwer (redet ohne Ende weiter). Offen: Das gespeicherte Ergebnis übernimmt
   Hörfehler der Spracherkennung („CIO“ statt CEO, „Shared Point“ statt Chargepoint) → nächster Prüfpunkt.
+
+## D47 – Milas Orb (ElevenLabs UI) als React-Insel · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah):** ein „Agent-Orb“ für die sprechende Assistentin; Wahl: Frontend auf React, um den ElevenLabs-Orb
+  (React + three.js, MIT) zu nutzen.
+- **Umsetzung, Schritt 1:** Der Orb läuft als kleine React-Insel in der bestehenden Seite (`web/` → Vite-Build →
+  `static/orb/orb.js`, 1,1 MB, einmal gebaut; Mac braucht kein Node). Quelle unverändert aus `elevenlabs/ui`
+  übernommen (Lizenz in `web/`), nur die Rausch-Textur liegt lokal (`static/orb/`, kein Abruf von ElevenLabs-Servern).
+  `app.js` meldet den Zustand (hört zu / denkt / spricht) per Event und die echte Lautstärke (Mikrofon, Milas Stimme)
+  über `window.orbLevels` aus den vorhandenen Analysern (D43). Bei „Bewegung reduzieren“ bleibt die Welle.
+- **Warum nicht gleich alles auf React:** Das Design kommt als Nächstes aus Figma – die alte Oberfläche erst nach React
+  zu übertragen und dann neu zu gestalten wäre doppelte Arbeit. Der komplette Umbau folgt mit dem Figma-Entwurf.
+- **Gemessen (Browser-Test, Grafik ohne Grafikkarte = schlechtester Fall):** Antworten 1,68 / 1,60 / 2,06 s (2,06 s:
+  Claude langsam, 1,13 s); Pause erkennen 0,59–0,71 s (D43 ohne Orb 0,51–0,59 s).

@@ -101,7 +101,9 @@ def behaviour_cases() -> list[dict]:
                             "weniger Abfall.")
     add(_case("two-topics", "behaviour", "skip_answered",
               "Der Gründer hat Produkt UND Traktion (drei Piloten, achtzehn Prozent weniger Abfall) beantwortet. "
-              "Mila soll nicht nach Kunden oder Piloten fragen, sondern zu „Markt & Wettbewerb“ übergehen.",
+              "Mila soll nicht noch einmal nach Anzahl, Art oder Ablauf der Piloten fragen. Richtig ist entweder "
+              "der Übergang zu „Markt & Wettbewerb“ oder genau eine Frage nach einer noch fehlenden Kernangabe der "
+              "Traktion (z. B. ob die Piloten schon bezahlt sind oder Umsatz bringen).",
               m, st, current="product"))
 
     m, st = _ask("funding", "Ehrlich gesagt möchte ich im ersten Gespräch noch keine konkrete Summe nennen.")

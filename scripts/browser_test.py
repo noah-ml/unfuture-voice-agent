@@ -100,7 +100,7 @@ STATE_JS = """(() => ({
   topics: [...document.querySelectorAll('.topic')].map(t => t.querySelector('.t').textContent + '=' + t.dataset.status),
   bubbles: document.querySelectorAll('.msg').length,
   result: !!document.querySelector('.result'),
-  error: document.querySelector('#error').hidden ? '' : document.querySelector('#error').textContent,
+  error: (document.querySelector('#error') || {}).textContent || '',   // React app (D48): only there when shown
   // the page itself must never scroll (only transcript / history / settings do): list what sticks out
   page: document.documentElement.scrollHeight > innerHeight + 1 ? 'PAGE SCROLLS: ' + [...document.querySelectorAll('body *')]
     .filter(e => e.getBoundingClientRect().bottom > innerHeight + 1 && e.getBoundingClientRect().height > 0)
@@ -180,7 +180,7 @@ async def main():
                 page = Page(ws)
                 while await page.js("document.readyState") != "complete":
                     await asyncio.sleep(0.3)
-                print("Page version:", await page.js("document.querySelector('.version').textContent"))
+                print("Page version:", await page.js("document.body.dataset.version"))
                 if history_only:
                     await check_history(page, "3_history.png")
                     return

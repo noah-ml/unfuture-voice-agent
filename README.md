@@ -80,6 +80,7 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 | `app/storage.py` | SQLite: Gespräche + Nachrichten speichern, Verlauf lesen/löschen, Einstellungen, JSON-Notfallspeicher |
 | `app/user_settings.py` | Einstellungen: prüfen (Pydantic), laden/speichern, in die Settings eines Gesprächs umwandeln |
 | `app/usage.py` | Verbrauch pro Gespräch messen (Tokens, Audio-Sekunden, Zeichen) und Kosten ausrechnen |
-| `static/` | Browser: Mikrofon (AudioWorklet), Wiedergabe, Transkript, Checkliste, Ergebnis-Karte, Verlauf, Einstellungen |
+| `web/` | Quellcode der Oberfläche (React, D48): `cd web; npm install; npm run build` → `static/ui/` |
+| `static/` | Ausgelieferte Seite: `index.html`, gebaute App `ui/`, Mikrofon-Worklet |
 | `scripts/` | Messungen (Latenz, Stimmen, Tempo), End-to-End- und Browser-Test, Nachhak-Test, Mac-Paket, Verlauf aufräumen |
 | `docs/` | Plan und Entscheidungslog (D1–D41) |

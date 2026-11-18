@@ -688,3 +688,23 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   zu übertragen und dann neu zu gestalten wäre doppelte Arbeit. Der komplette Umbau folgt mit dem Figma-Entwurf.
 - **Gemessen (Browser-Test, Grafik ohne Grafikkarte = schlechtester Fall):** Antworten 1,68 / 1,60 / 2,06 s (2,06 s:
   Claude langsam, 1,13 s); Pause erkennen 0,59–0,71 s (D43 ohne Orb 0,51–0,59 s).
+
+## D48 – Neue Oberfläche in React: hell, ruhig, Orb als Mittelpunkt (hark-inspiriert) · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah):** Oberfläche im Stil von hark.com, als Orb der beUI „Voice Orb“, komplett auf React; hell gewählt.
+- **Analyse statt Kopie** (`docs/UX_INSPIRATION_HARK.md`): aus den öffentlichen CSS/JS-Dateien gelesen – eine einzige
+  Bewegungskurve `cubic-bezier(.24,.42,.42,.92)` mit 0,24 s, nur opacity/transform/Farben, Federn für Klicks
+  (500/25), neutrale Fast-Schwarz/Fast-Weiß-Töne + ein Akzent, Grotesk + Serife für Akzente, große Radien, ruhiger
+  Ambient-Hintergrund, schwebender Hauptknopf. Übernommen werden **Prinzipien**, keine Schriften, Farben, Texte oder
+  Code von Hark (deren Schrift ist kommerziell → frei: Inter Tight + Instrument Serif; Akzent Mila-Grün `#2f6b5a`).
+- **Aufbau:** `web/` (Vite + React + Tailwind v4 + motion) → `npm run build` → `static/ui/ui.js` + `ui.css` (440 KB,
+  im Git, der Mac braucht kein Node). `engine.ts` = die Gesprächslogik aus dem alten `app.js` 1:1 (Mikrofon,
+  WebSocket, Wiedergabe, Analyser, Versionsprüfung); React zeigt nur an. Alle Kennungen der Browser-Tests bleiben
+  (`#call`, `#status-text`, `.topic`, `.msg`, `.result`, `.call-item`, `.lat-card` …).
+- **Orb:** beUI Voice Orb (MIT, eigener WebGL-Shader, kein three.js) ersetzt den ElevenLabs-Orb (D47) – kleiner, wärmer,
+  passt zum hellen Design; Aktivität = echte Lautstärke (Milas Stimme bzw. Mikrofon), „denkt nach“ = leichtes Pulsieren.
+- **Ansicht:** Start = Orb + große Serifen-Zeile + Einstellungen als Chips; im Gespräch: Orb kleiner, „Mila *hört zu*“,
+  letzter Satz als Untertitel, Themen als Pillen, Transkript darunter, schwebender Knopf. Dunkelmodus folgt dem System.
+  Keine Hintergrund-Unschärfe (D43).
+- **Gemessen:** Browser-Gespräch end-to-end (Transkript, Themen, Stopp → Ergebnis, Verlauf) ok; Antworten 2,05 / 1,69 /
+  1,63 s (Pause erkennen 0,60–0,71 s, wie mit dem alten Orb). Seite scrollt nie. `ui_screens.py` spielt ein Gespräch
+  jetzt über `window.__mila.inject` (gleicher Weg wie Server-Ereignisse) und zeigt standardmäßig das helle Design.

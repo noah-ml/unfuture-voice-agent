@@ -1,4 +1,5 @@
 import pytest
+import os
 from pydantic import ValidationError
 
 from app import storage, user_settings
@@ -106,3 +107,13 @@ def test_runtime_defaults_match_the_standard_preset():
     preset = user_settings.PATIENCE[user_settings.UserSettings().patience]
     assert Settings().patience == user_settings.UserSettings().patience
     assert {k: getattr(Settings(), k) for k in preset} == preset
+
+
+def test_maya_is_the_default_voice_and_bella_stays_selectable():
+    """D51: Maya (ElevenLabs) is the standard voice; "elevenlabs" still means Bella for older stored settings."""
+    maya = user_settings.for_call(user_settings.UserSettings())
+    bella = user_settings.for_call(user_settings.UserSettings(voice="elevenlabs"))
+    if os.environ.get("TTS_PROVIDER"):
+        return   # environment override (tests saving credits) decides the provider
+    assert (maya.tts_provider, maya.elevenlabs_voice) == ("elevenlabs", "MGG5Irb57ATHvyIeTEYo")
+    assert (bella.tts_provider, bella.elevenlabs_voice) == ("elevenlabs", "hpp4J3VqNfWAUOO0d1Us")

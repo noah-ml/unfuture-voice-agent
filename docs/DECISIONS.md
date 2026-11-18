@@ -719,3 +719,25 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Verlaufsliste erscheinen gestaffelt, Hauptknopf passt seine Breite weich an und reagiert auf Hover/Druck.
   Federn: knackig 500/25 (Klicks), weich 260/30 (Bewegungen). Nur transform/opacity.
 - **Gemessen:** Browser-Gespräch 1,73 / 1,68 / 1,76 s (Pause erkennen 0,61–0,76 s) – keine Verlangsamung.
+
+## D50 – Echter Humanizer-Skill installiert, Richter v3, erneut gemessen · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah):** den echten Skill installieren und neu bewerten. Installiert: `blader/humanizer` 4.0.0 (MIT) in
+  `~/.claude/skills/humanizer` (in Claude Code als `/humanizer` nutzbar). Er kennt 26 Muster in 6 Gruppen; Kernsatz:
+  „Jeder Satz muss etwas bringen, das der Leser noch nicht hatte.“
+- **Richter v3:** statt meiner 10 selbst formulierten Muster die **14 Skill-Muster, die zu gesprochener Sprache passen**
+  (§1 nicht X sondern Y, §2 Schlusssatz, §4 Anlauf, §5 gegen niemand, §6 Dreier, §9 Absicherungen, §11 Schriftsprache,
+  §12 KI-Wörter, §13/16 Aufblasen, §14 vage, §22 Chatbot-Reste, §23 Wissensgrenzen, §25 Meta, §26 Nacherzählen);
+  Formatierungs-Muster (Fett, Überschriften, Anführungszeichen) entfallen beim Sprechen. Strenger als v2.
+- **Gemessen (je 87 Antworten, Richter v3):**
+
+| Prompt | Menschlich (1–5) | ohne KI-Muster | Soll-Verhalten | häufigster Einstieg |
+|---|---|---|---|---|
+| alt (vor V2) | 3,18 | 8/87 | 80/87 | – |
+| **D (aktuell, behalten)** | **3,87** | **54/87** | **82/87** | „Verstehe“ 51 % |
+| E: Skill-Prinzip „nur Neues“, Reaktion optional | 3,83 | 35/87 | 80/87 | „Danke“/„Das“ je 21 % |
+
+- **Gelernt:** Das Skill-Prinzip wörtlich umgesetzt (keine Reaktion nötig, Detail nur in der Frage) schadet beim
+  Sprechen: Ohne Anleitung zur Reaktion fällt Haiku in „Danke, das …“ zurück (Chatbot-Reste 16, Aufblasen 13).
+  Eine kurze, konkrete Reaktion ohne Wertung (D) klingt menschlicher. D bleibt; E verworfen.
+- **Offen:** „Verstehe“ als häufigster Einstieg in Einzeltests (im echten Gespräch abwechslungsreicher, D45);
+  Kalibrierung des Richters mit ~20 Bewertungen von Noah.

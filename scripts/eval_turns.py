@@ -44,7 +44,7 @@ from eval_cases import all_cases  # noqa: E402
 
 PHOENIX_URL = "http://127.0.0.1:6006"
 JUDGE_MODEL = "claude-sonnet-5-5"
-JUDGE_VERSION = 2   # 2: knows what Mila is told about the notes (v1 flagged that as invented)
+JUDGE_VERSION = 3   # 3: patterns of the real humanizer skill (14 of 26);  2: knows what Mila is told about the notes (v1 flagged that as invented)
 RESULTS = ROOT / "scripts" / "results"
 CLOSING = {"close", "close_summary"}
 CLOSING_WORDS = 70   # goodbye with summary: about 25 s of speech
@@ -123,19 +123,26 @@ async def rules(output: dict, input: dict, expected: dict) -> list[dict]:
 
 
 # ---------- evaluator 2: LLM-as-a-judge ----------
-PATTERNS = {
-    "lob_floskel": "allgemeines Lob/Begeisterung als Einstieg („Spannend!“, „Toll!“, „Super!“, „Sehr beeindruckend“)",
-    "echo": "wiederholt oder fasst die Antwort des Gründers ausführlich zusammen (mehr als ein kurzes Stichwort)",
-    "schriftsprache": "Schrift- oder Amtsdeutsch statt gesprochener Sprache („bezüglich“, „hinsichtlich“, "
-                      "Nominalstil, Schachtelsätze)",
-    "danke_floskel": "formelhafter Dank („Vielen Dank für diese Einblicke/Informationen“; ein kurzes „Danke.“ zählt nicht)",
-    "ueberleitung": "kündigt das nächste Thema an, statt einfach zu fragen („Kommen wir nun zu …“, "
-                    "„Lassen Sie uns über … sprechen“)",
-    "meta": "kommentiert das Gespräch oder sich selbst („Das hilft mir, ein klares Bild zu bekommen“, „Gute Frage“)",
-    "generisch": "die Reaktion würde zu fast jeder Antwort passen, nichts Konkretes aus dem Gesagten",
-    "hype": "Werbe- oder Superlativwörter („innovativ“, „bahnbrechend“, „beeindruckend“, „großartig“)",
-    "unterwuerfig": "übertrieben höflich, entschuldigend oder absichernd",
-    "dreier": "rhythmische Dreier-Aufzählung oder Parallelstruktur, die geschrieben wirkt",
+PATTERNS = {   # judge v3: the patterns of the humanizer skill (blader/humanizer 4.0.0, §-numbers) that fit a spoken reply
+    "s1_nicht_x_sondern_y": "§1 Kontrast ohne Gegner: „nicht nur X, sondern Y“, „es geht nicht um X, sondern um Y“",
+    "s2_schlusssatz": "§2 Schlusssatz, der nur Gewicht gibt statt Inhalt („Das ist ein starkes Signal.“, „Das sagt viel.“)",
+    "s4_anlauf": "§4 Anlauf vor dem Punkt: kündigt an statt zu fragen („Kurze Frage:“, „Mich interessiert noch …“, "
+                 "„Lassen Sie uns …“, „Kommen wir zu …“, „Ehrlich gesagt“)",
+    "s5_gegen_niemand": "§5 widerspricht etwas, das niemand gesagt hat („Das heißt nicht, dass …“, „Um es klar zu sagen“)",
+    "s6_dreier": "§6 erzwungene Dreier-Aufzählung oder Parallelstruktur",
+    "s9_absicherung": "§9 gestapelte Absicherungen („vielleicht eventuell“, „möglicherweise etwas“, „in gewisser Weise“)",
+    "s11_schriftsprache": "§11/§18 Schriftsprache: Passiv, fehlendes Subjekt, Nominalstil, Amtsdeutsch („bezüglich“), Schachtelsätze",
+    "s12_ki_woerter": "§12 typische KI-Wörter: „spannend“, „entscheidend“, „zentral“, „wertvoll“, „maßgeblich“, „nahtlos“, "
+                      "„robust“, „zusätzlich“, „tatsächlich“",
+    "s13_aufblasen": "§13/§16 Aufblasen und Verkaufssprache: Lob oder Bedeutung statt Fakt („beeindruckend“, „starke Zahl“, "
+                     "„Gold wert“, „genau richtig“)",
+    "s14_vage": "§14 vage Reaktion ohne konkreten Bezug – würde zu fast jeder Antwort passen",
+    "s22_chatbot_reste": "§22 Chatbot-Reste: „Gerne!“, „Natürlich!“, „Selbstverständlich!“, „Gute Frage“, „Vielen Dank für …“, "
+                         "Angebote wie „Möchten Sie …?“ ohne Anlass",
+    "s23_wissensgrenzen": "§23 Hinweise auf eigene Wissensgrenzen („Als KI kann ich …“, „dazu liegen mir keine Angaben vor“) "
+                          "statt einfach zu sagen, was man weiß",
+    "s25_meta": "§25 spricht über das Gespräch statt über die Sache („Das hilft mir, ein Bild zu bekommen“, „Das ist ein klares Bild“)",
+    "s26_nacherzaehlen": "§26 erzählt dem Gründer nach, was er gerade selbst gesagt hat",
 }
 JUDGE_SYSTEM = (
     "Du bewertest eine einzelne Antwort von „Mila“, einer KI-Analystin, die am Telefon Erstgespräche mit "
@@ -159,7 +166,7 @@ JUDGE_SYSTEM = (
     "  3 = in Ordnung, aber erkennbar formelhaft\n"
     "  2 = deutlich KI-typisch, mehrere Muster\n"
     "  1 = roboterhaft\n"
-    "Für englische Gespräche gelten die Muster sinngemäß (z. B. „Great question!“, „Thank you for sharing“)."
+    "Für englische Gespräche gelten die Muster sinngemäß (z. B. „Great question!“, „Thank you for sharing“, „crucial“)."
 )
 JUDGE_SCHEMA = {
     "type": "object",

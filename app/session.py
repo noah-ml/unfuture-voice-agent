@@ -20,6 +20,7 @@ from fastapi import WebSocket
 
 from . import tracing
 from .analyst import analyze, save_result
+from .endcheck import founder_done
 from .config import APP_VERSION, MIC_SAMPLE_RATE, Settings
 from .interview import Interview, topics_from
 from .llm import stream_sentences
@@ -33,6 +34,7 @@ log = logging.getLogger("call")
 
 BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
 WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
+END_CHECK_WAIT_S = 0.4   # first sound ready, end check still running: wait at most this long for it (D46)
 HOLD_CONFIRM_MAX_S = 1.2 # held answer: wait at most this much longer for Deepgram to confirm the silence (D39)
 # Sentence without . ? ! -> the founder may be thinking: the answer is prepared at once but speaks only after
 # Settings.unfinished_silence_s of silence ("Geduld", 1-2 s, D35). The watchdog uses the same time if no end signal comes.
@@ -237,6 +239,9 @@ class CallSession:
         await self._send({"type": "user_interim", "text": ev.text})
         log.info("founder: %s%s%s", ev.text, "  [continued - same message]" if merged else "",
                  "" if ev.complete else "  [unfinished - answer prepared, held]")
+        if ev.complete and self.s.end_check:   # D46: done in content, or just a pause between sentences?
+            question = next((m["content"] for m in reversed(self.messages) if m["role"] == "assistant"), "")
+            metrics["end_check"] = asyncio.create_task(founder_done(self.claude, question, self.messages[-1]["content"]))
         self.reply_task = asyncio.create_task(self._reply(metrics))
 
     def _should_finalize(self) -> bool:
@@ -390,10 +395,20 @@ class CallSession:
         clock the founder may already be talking again without us knowing. The answer is released only when
         Deepgram itself has processed `hold_s` of audio after the last word without a new one (confirmed
         silence). If its results stall, it is released at the latest HOLD_CONFIRM_MAX_S later (never hang)."""
+        start = time.perf_counter()
+        check = m.pop("end_check", None)
+        if check is not None:   # D46: the founder may only pause between sentences
+            try:
+                done = await asyncio.wait_for(asyncio.shield(check), END_CHECK_WAIT_S)
+            except asyncio.TimeoutError:
+                done = True
+            tracing.annotate(**{"turn.end_check": "done" if done else "continues"})
+            if not done:
+                log.info("end check: founder probably continues - holding the answer")
+                m["hold_s"] = max(m.get("hold_s", 0.0), self.s.unfinished_silence_s)
         hold = m.get("hold_s", 0.0)
         if not hold:
             return
-        start = time.perf_counter()
         quiet_from = m["speech_end"] + hold                      # silence by the clock
         give_up = quiet_from + HOLD_CONFIRM_MAX_S                # Deepgram never confirmed: answer anyway
         while True:

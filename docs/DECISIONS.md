@@ -654,3 +654,24 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   (Median 1,56–1,71 s). Teils Test-Artefakt (lange TTS-Pausen), aber echte Menschen machen solche Pausen auch.
   Lösungsideen (Entscheidung Noah): semantische Ende-Erkennung („ist die Antwort inhaltlich fertig?“), bei vollständigem
   Satz kurz auf bestätigte Stille warten (wie D39, kostet Latenz), oder Deepgram Flux (Turn-Erkennung im Modell).
+
+## D46 – Inhaltliche Ende-Erkennung: Ist der Gründer fertig oder macht er nur eine Pause? · umgesetzt (18.11.2026, V2)
+- **Befund (D45, Gesprächs-Tests):** Mila übernahm in Pausen zwischen den Sätzen einer längeren Antwort.
+- **Lösung (Noahs Wahl):** Endet ein Turn mit vollständigem Satz, prüft parallel zur Antwort ein kleiner
+  Haiku-Aufruf (`app/endcheck.py`, ~0,56 s): „FERTIG oder WEITER?“ (nur Teil der Frage beantwortet, Aufzählung oder
+  Geschichte angefangen …). WEITER → die vorbereitete Antwort wartet wie bei einem unvollständigen Satz auf von
+  Deepgram bestätigte Stille (D35/D39); spricht der Gründer weiter, wird sie ungehört verworfen. Das Ergebnis liegt
+  vor, bevor die Antwort klingen könnte → **bei FERTIG keine Zusatz-Latenz**. Fehler/zu langsam (> 0,4 s Restwartezeit)
+  zählt als FERTIG – die Prüfung blockiert nie. Abschaltbar: `Settings.end_check`.
+- **Gemessen:** Offline 20 Fälle × 3 (`scripts/endcheck_eval.py`): 6/33 fertige Antworten zurückgehalten (langsamer),
+  4/27 Pausen als Ende gewertet (≈ 83 % richtig). Ganze Gespräche (alter Prompt → D + Ende-Erkennung):
+
+| Gründer | Unterbrechungen | Themen gefragt | Antworten < 2 s |
+|---|---|---|---|
+| Tobias (ausschweifend) | 29 → 14 | 1/6 → 3/6 | 90 % → 81 % |
+| Lukas | 4 → 3, Gespräch brach nach 168 s ab → läuft durch | 3/6 → 6/6 | 100 % → 83 % |
+| Petra (knapp) | 2 → 0 | 6/6 → 6/6 | 83 % → 100 % |
+
+- **Kompromiss:** Zurückgehaltene Antworten kommen später (p90 bis 3,5 s bei Lukas) – lieber einmal später als dem
+  Gründer ins Wort fallen. Tobias bleibt schwer (redet ohne Ende weiter). Offen: Das gespeicherte Ergebnis übernimmt
+  Hörfehler der Spracherkennung („CIO“ statt CEO, „Shared Point“ statt Chargepoint) → nächster Prüfpunkt.

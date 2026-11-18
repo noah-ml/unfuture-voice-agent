@@ -3,148 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#060A0B">
-  <title>Startup-Erstgespräch</title>
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+  <title>Mila · Startup-Erstgespräch</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
-  <link rel="stylesheet" href="/static/styles.css?v=__VERSION__">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap">
+  <link rel="stylesheet" href="/static/ui/ui.css?v=__VERSION__">
 </head>
+<!-- React app (D48): source in web/src, built with `npm run build` into static/ui/ -->
 <body data-version="__VERSION__" data-state="idle">
-  <div class="app">
-    <!-- design "Petrol" (16.11.2026): dark glass, topic steps on top, transcript in a centre column, floating dock -->
-    <header class="top">
-      <div class="brand">
-        <span class="mark" aria-hidden="true">M</span>
-        <div>
-          <div class="title">Startup-Erstgespräch</div>
-          <div class="sub">mit <span id="agent-name">Mila</span> · KI-Analystin</div>
-        </div>
-      </div>
-      <div class="top-actions">
-        <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="status-text">Bereit</span></div>
-        <button id="history-btn" class="ghost" type="button" aria-pressed="false">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          <span id="history-label">Verlauf</span>
-        </button>
-        <button id="settings-btn" class="ghost" type="button" aria-pressed="false">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-          <span>Einstellungen</span>
-        </button>
-      </div>
-    </header>
-
-    <div class="stage">
-      <nav class="topics" aria-label="Gesprächsstand">
-        <ol id="topic-list" class="topic-list compact"></ol>
-        <p id="topic-progress" class="topic-progress"></p>
-      </nav>
-
-      <main id="transcript" class="transcript" aria-live="polite">
-        <div id="empty" class="empty">
-          <h1 id="empty-title">Erzählen Sie von Ihrem Startup</h1>
-          <p id="empty-intro">Mila stellt Fragen zu Team, Produkt, Traktion, Markt und Finanzierung und hakt nach, wenn etwas offen bleibt.</p>
-          <p id="empty-hint" class="hint">Klicken Sie auf „Gespräch starten“ und erlauben Sie den Mikrofonzugriff. Am besten mit Kopfhörern sprechen.</p>
-          <p class="setup"><span id="setup-summary"></span> <button id="setup-change" class="linkish" type="button">ändern</button></p>
-        </div>
-      </main>
-    </div>
-
-    <!-- history: list of stored calls (left) and the selected call (right); replaces the call view while open -->
-    <section id="history" class="history" aria-label="Vergangene Gespräche" hidden>
-      <nav class="call-list-wrap" aria-label="Gesprächsliste">
-        <div class="topics-head">Vergangene Gespräche</div>
-        <ol id="call-list" class="call-list"></ol>
-      </nav>
-      <div id="call-detail" class="call-detail"></div>
-    </section>
-
-    <!-- settings: saved on the server, apply from the next call on -->
-    <section id="settings" class="settings-view" aria-labelledby="settings-title" hidden>
-      <form id="settings-form" class="settings-form" novalidate>
-        <div class="form-head">
-          <div class="form-title">
-            <h2 id="settings-title">Einstellungen</h2>
-            <p class="version">Version __VERSION__<span id="voice"></span></p>
-          </div>
-          <p class="hint">Gelten ab dem nächsten Gespräch und bleiben gespeichert.</p>
-        </div>
-
-        <div class="field">
-          <label for="set-name">Name der Agentin</label>
-          <input id="set-name" name="agent_name" maxlength="20" autocomplete="off" required>
-        </div>
-
-        <fieldset class="field">
-          <legend>Sprache des Gesprächs</legend>
-          <div class="seg">
-            <label><input type="radio" name="language" value="de"> Deutsch</label>
-            <label><input type="radio" name="language" value="en"> English</label>
-          </div>
-          <p class="hint">Checkliste und Ergebnis bleiben deutsch – so sind alle Ergebnisse im Team einheitlich.</p>
-        </fieldset>
-
-        <fieldset class="field" id="address-field">
-          <legend>Anrede</legend>
-          <div class="seg">
-            <label><input type="radio" name="address" value="sie"> Sie</label>
-            <label><input type="radio" name="address" value="du"> Du</label>
-          </div>
-          <p class="hint" id="address-hint">Wie die Agentin den Gründer anspricht.</p>
-        </fieldset>
-
-        <fieldset class="field">
-          <legend>Stimme</legend>
-          <div class="seg">
-            <label><input type="radio" name="voice" value="elevenlabs"> Bella · ElevenLabs</label>
-            <label><input type="radio" name="voice" value="deepgram"> <span><span id="deepgram-voice-name">Elara</span> · Deepgram</span></label>
-          </div>
-          <p class="hint">Bella klingt natürlicher. Fällt ElevenLabs aus, spricht automatisch die Deepgram-Stimme.</p>
-        </fieldset>
-
-        <fieldset class="field">
-          <legend>Geduld</legend>
-          <div class="seg">
-            <label><input type="radio" name="patience" value="fast"> Zügig</label>
-            <label><input type="radio" name="patience" value="normal"> Normal</label>
-            <label><input type="radio" name="patience" value="patient"> Geduldig</label>
-          </div>
-          <p class="hint" id="patience-hint"></p>
-        </fieldset>
-
-        <fieldset class="field">
-          <legend>Fragenkatalog</legend>
-          <p class="hint">Themen an- oder abwählen, Titel und Ziel anpassen, eigene Themen ergänzen. Das Ziel sagt der Agentin, was sie wissen muss, bevor ein Thema als geklärt gilt.</p>
-          <ol id="topic-editor" class="topic-editor"></ol>
-          <button id="topic-add" class="ghost" type="button">+ Thema hinzufügen</button>
-        </fieldset>
-
-        <div class="form-actions">
-          <button id="settings-reset" class="ghost" type="button">Standard wiederherstellen</button>
-          <span class="spacer"></span>
-          <button id="settings-cancel" class="ghost" type="button">Abbrechen</button>
-          <button id="settings-save" class="primary" type="submit">Speichern</button>
-        </div>
-        <p id="settings-msg" class="form-msg" role="status"></p>
-      </form>
-    </section>
-
-    <!-- main page stays clean (Noah, 16.11.): no version, no response times - version in the settings, times in the history -->
-    <footer class="bottom">
-      <div class="dock">
-        <span class="dock-glow" aria-hidden="true"></span>   <!-- glow layer: only its opacity changes (cheap) -->
-        <div id="orb" class="orb" aria-hidden="true"></div>   <!-- Mila's orb (React, static/orb/orb.js, D47) -->
-        <span class="wave" aria-hidden="true"></span>   <!-- bars added by app.js; they follow the real audio -->
-        <button id="call" class="call" type="button" data-mode="start">
-          <svg class="icon icon-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          <svg class="icon icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
-          <span id="call-label">Gespräch starten</span>
-        </button>
-      </div>
-      <div id="error" class="error" role="alert" hidden></div>
-    </footer>
-  </div>
-  <script src="/static/app.js?v=__VERSION__"></script>
-  <script type="module" src="/static/orb/orb.js?v=__VERSION__"></script>
+  <div id="root"></div>
+  <script type="module" src="/static/ui/ui.js?v=__VERSION__"></script>
 </body>
 </html>

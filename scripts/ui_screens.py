@@ -25,34 +25,24 @@ OVERFLOW_JS = """(() => {
 })()"""
 
 
-# the live call view filled with sample content (uses the page's own functions; no server call)
+# the live call view filled with sample content: server-style events through the app's own handler (D48, no server call)
 FAKE_CALL_JS = """(() => {
-  document.querySelector('#empty')?.remove();
+  const send = (ev) => window.__mila.inject(ev);
+  send({type: '_open'});
   const lines = [
     ['user', 'Wir sind Greenloop aus Zürich. Wir bauen eine Kamera-Software für Kantinen.'],
-    ['agent', 'Spannende Idee. Wie weit ist das Produkt inzwischen, und läuft es schon irgendwo im Einsatz?'],
+    ['agent', 'Kamera-Software für Kantinen. Wie weit ist das Produkt inzwischen?'],
     ['user', 'Das MVP läuft seit Mai in drei Pilotkantinen.'],
-    ['agent', 'Danke. Wer steckt hinter Greenloop, wie ist Ihr Team aufgestellt?'],
+    ['agent', 'Drei Pilotkantinen seit Mai. Wer steckt hinter Greenloop, wie ist Ihr Team aufgestellt?'],
     ['user', 'Wir sind zu dritt: ich als Informatiker, eine Gastronomin mit zehn Jahren Kantinenerfahrung und ein CTO aus der Bilderkennung.'],
-    ['agent', 'Danke, das ergänzt das Bild gut. Wie viele Kantinen nutzen Greenloop heute schon, und gibt es erste zahlende Kunden?'],
+    ['agent', 'Zehn Jahre Kantinenerfahrung, okay. Gibt es schon zahlende Kunden?'],
     ['user', 'Wir haben schon ein paar Kunden, das läuft ganz gut.'],
-    ['agent', 'Das freut mich zu hören. Können Sie mir konkret sagen, wie viele Kunden es sind und seit wann Sie mit ihnen arbeiten?'],
+    ['agent', 'Verstehe. Wie viele sind es genau, und seit wann arbeiten Sie mit ihnen?'],
   ];
-  for (const [role, text] of lines) {
-    const m = addMessage(role);
-    m.querySelector('.bubble').textContent = text;
-  }
-  const agents = document.querySelectorAll('#transcript .msg.agent');
-  agents[agents.length - 1].classList.add('current');
-  renderTopics(DEFAULT_TOPICS.map((t, i) => ({...t, status: i < 2 ? 'clear' : i === 2 ? 'vague' : 'open', notes: '', closed: false})));
-  setButton('stop', 'Gespräch beenden');
-  setStatus('speaking');
-  // a frozen frame of the wave while Mila speaks (in a real call app.js sets it from the audio)
-  WAVE.dataset.source = 'agent';
-  WAVE_BARS.forEach((b, i) => { const k = Math.abs(i - WAVE_MID);
-    b.style.transform = `scaleY(${(0.15 + 0.85 * Math.abs(Math.sin(i * 0.9 + 0.4)) * (1 - k / (WAVE_MID * 2.4))).toFixed(3)})`; });
-  document.querySelector('.dock-glow').style.opacity = '0.8';
-  scrollDown();
+  lines.forEach(([role, text], turn) => send(role === 'user' ? {type: 'user_final', text} : {type: 'agent', text, turn}));
+  const titles = ['Team', 'Produkt & Stand', 'Traktion', 'Markt & Wettbewerb', 'Finanzierungsbedarf', 'Geplante Runde'];
+  send({type: 'state', topics: titles.map((title, i) => ({title, status: i < 2 ? 'clear' : i === 2 ? 'vague' : 'open', notes: '', asked: 1, closed: false}))});
+  send({type: 'status', state: 'speaking'});
   return true;
 })()"""
 
@@ -81,6 +71,9 @@ async def main():
                 await asyncio.sleep(0.5)
             async with http.ws_connect(targets[0]["webSocketDebuggerUrl"], max_msg_size=0) as ws:
                 page = Page(ws)
+                # light design is the main look (D48); SCHEME=dark shows the dark variant
+                await page.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme",
+                                "value": __import__("os").environ.get("SCHEME", "light")}])
                 while await page.js("document.readyState") != "complete":
                     await asyncio.sleep(0.3)
                 await shot(page, "ui_start.png")

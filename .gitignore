@@ -3,6 +3,7 @@
 
 # python
 .venv/
+.venv-phoenix/
 __pycache__/
 *.pyc
 .pytest_cache/

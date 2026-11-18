@@ -1,0 +1,5 @@
+# Only for evaluation and tracing on the PC (V2, D44) - the Mac and the demo don't need these.
+# Install:  .venv\Scripts\python -m pip install -r requirements-eval.txt
+arize-phoenix-otel>=0.17
+openinference-instrumentation-anthropic>=3.3
+arize-phoenix-client>=3.7

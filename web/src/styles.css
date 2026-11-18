@@ -61,5 +61,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn-ghost[aria-pressed="true"] { background: var(--color-card); color: var(--color-ink); box-shadow: 0 1px 0 var(--color-line); }
 .btn-ghost:disabled { opacity: .4; cursor: not-allowed; }
 .card { background: var(--color-card); border: 1px solid var(--color-line); border-radius: var(--radius-card); }
+/* one row that scrolls sideways when it does not fit, edges fade out */
+.scroll-x { overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 24px), transparent); padding: 2px 12px; }
+.scroll-x::-webkit-scrollbar { display: none; }
 .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
 }

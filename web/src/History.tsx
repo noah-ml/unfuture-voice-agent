@@ -1,7 +1,8 @@
 // Past calls (D48): list left, the selected call right. GET /api/calls, GET/DELETE /api/calls/<id>.
+import { motion } from "motion/react"
 import { useEffect, useState } from "react"
 import { api, callSettingsText, costLine, costText, duration, END_REASON, fmtClock, fmtDay, fmtLongDay, fmtTime } from "./api"
-import { LatencyChart, Msg, ResultCard, TopicList } from "./parts"
+import { LatencyChart, Msg, ResultCard, rise, stagger, TopicList } from "./parts"
 
 export function History({ selected, onSelect }: { selected: number | null; onSelect: (id: number | null) => void }) {
   const [calls, setCalls] = useState<any[] | null>(null)
@@ -41,11 +42,11 @@ export function History({ selected, onSelect }: { selected: number | null; onSel
     <section id="history" aria-label="Vergangene Gespräche" className="mx-auto grid h-full w-full max-w-6xl gap-6 px-4 pb-6 md:grid-cols-[18rem_1fr] md:px-8">
       <nav aria-label="Gesprächsliste" className="scroll min-h-0 md:h-full">
         <div className="mb-3 px-2 text-xs font-medium uppercase tracking-wider text-faint">Vergangene Gespräche</div>
-        <ol id="call-list" className="m-0 grid list-none gap-1.5 p-0">
+        <motion.ol id="call-list" variants={stagger} initial="initial" animate={calls ? "animate" : "initial"} className="m-0 grid list-none gap-1.5 p-0">
           {(calls || []).map((c) => {
             const start = new Date(c.started_at)
             return (
-              <li key={c.id}>
+              <motion.li key={c.id} variants={rise}>
                 <button type="button" data-id={c.id} aria-current={c.id === selected} onClick={() => onSelect(c.id)}
                         className="call-item t-mila w-full rounded-2xl px-4 py-3 text-left hover:bg-card aria-[current=true]:bg-card aria-[current=true]:shadow-sm">
                   <span className="flex justify-between text-xs text-faint"><span className="ci-when">{fmtDay.format(start)} · {fmtTime.format(start)}</span>
@@ -53,10 +54,10 @@ export function History({ selected, onSelect }: { selected: number | null; onSel
                   <span className="ci-name mt-0.5 block font-medium">{c.startup || "Ohne Namen"}</span>
                   <span className="ci-meta block text-xs text-soft">{c.topics_clear}/{c.topics_total} Themen geklärt · {END_REASON[c.end_reason] || c.end_reason}</span>
                 </button>
-              </li>
+              </motion.li>
             )
           })}
-        </ol>
+        </motion.ol>
       </nav>
       <div id="call-detail" className="scroll grid min-h-0 content-start gap-5 md:h-full">
         {message ? <p className="detail-message text-soft">{message}</p> : detail && <Detail c={detail} onDelete={() => remove(detail)} />}

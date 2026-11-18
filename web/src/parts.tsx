@@ -5,27 +5,34 @@ import { costLine, NO_VALUE, RESULT_FIELDS, TOPIC_STATUS, type Latency, type Res
 export const EASE = [0.24, 0.42, 0.42, 0.92] as const
 export const enter = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -4 },
                        transition: { duration: 0.24, ease: EASE } }
+export const SPRING_SNAP = { type: "spring", stiffness: 500, damping: 25 } as const   // clicks, small state changes
+export const SPRING_SOFT = { type: "spring", stiffness: 260, damping: 30 } as const   // layout moves (orb, rows)
+export const stagger = { animate: { transition: { staggerChildren: 0.045, delayChildren: 0.08 } } }
+export const rise = { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0, transition: SPRING_SOFT } }
 
 export function TopicList({ topics, compact = false, id }: { topics: Topic[]; compact?: boolean; id?: string }) {
   return (
-    <ol id={id} className={compact ? "flex flex-wrap justify-center gap-2" : "grid gap-2"}>
+    <motion.ol id={id} variants={stagger} initial="initial" animate="animate"
+               className={compact ? "scroll-x m-0 flex min-w-0 flex-1 list-none flex-nowrap gap-1.5 p-0" : "grid gap-2"}>
       {topics.map((t) => {
         const tag = TOPIC_STATUS[t.status] + (t.status === "vague" && t.closed ? " · nachgehakt" : "")
         const tone = t.status === "clear" ? "bg-accent-soft text-accent border-transparent"
           : t.status === "vague" ? "bg-vague-soft text-vague border-transparent" : "bg-card text-soft border-line"
         return (
-          <li key={t.title} data-status={t.status} title={t.notes || tag}
-              className={`topic t-mila border ${tone} ${compact ? "rounded-full px-3 py-1.5 text-[13px]" : "rounded-2xl px-4 py-3 text-sm"}`}>
-            <div className="name flex items-center gap-2">
-              <span className="ico w-3 text-center" aria-hidden>{t.status === "clear" ? "✓" : t.status === "vague" ? "~" : "·"}</span>
+          <motion.li key={t.title} variants={rise} data-status={t.status} title={t.notes || tag}
+                     className={`topic t-mila shrink-0 border ${tone} ${compact ? "rounded-full px-2.5 py-1 text-xs" : "rounded-2xl px-4 py-3 text-sm"}`}>
+            <div className="name flex items-center gap-1.5 whitespace-nowrap">
+              <motion.span key={t.status} className="ico inline-block w-3 text-center" aria-hidden
+                           initial={{ scale: 0.2, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} transition={SPRING_SNAP}>
+                {t.status === "clear" ? "✓" : t.status === "vague" ? "~" : "·"}</motion.span>
               <span className="t font-medium">{t.title}</span>
               {!compact && <span className="tag ml-auto text-xs opacity-80">{tag}</span>}
             </div>
             {!compact && t.notes && <div className="notes mt-1 text-xs text-soft">{t.notes}</div>}
-          </li>
+          </motion.li>
         )
       })}
-    </ol>
+    </motion.ol>
   )
 }
 
@@ -33,7 +40,8 @@ export function Msg({ role, who, text, meta, interim, current, cut }:
   { role: "agent" | "user"; who: string; text: string; meta?: string; interim?: boolean; current?: boolean; cut?: boolean }) {
   const mine = role === "user"
   return (
-    <motion.div {...enter} className={`msg ${role}${interim ? " interim" : ""}${current ? " current" : ""}${cut ? " cut" : ""} flex ${mine ? "justify-end" : ""}`}>
+    <motion.div initial={{ opacity: 0, y: 14, x: mine ? 16 : -16, scale: 0.97 }} animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
+                transition={{ type: "spring", stiffness: 380, damping: 30 }} style={{ originX: mine ? 1 : 0 }} className={`msg ${role}${interim ? " interim" : ""}${current ? " current" : ""}${cut ? " cut" : ""} flex ${mine ? "justify-end" : ""}`}>
       <div className={`max-w-[80%] ${mine ? "text-right" : ""}`}>
         <div className="who mb-1 text-xs text-faint">{who}</div>
         <div className={`bubble t-mila inline-block rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed text-left ${mine
@@ -57,13 +65,13 @@ export function ResultCard({ result, title, cost, children }:
             {[result.sector, result.stage].filter(Boolean).map((v: string) => <span key={v} className="chip">{v}</span>)}
           </div>
           <p className="mt-4 text-[15px] leading-relaxed">{result.summary}</p>
-          <dl className="mt-5 grid gap-x-6 gap-y-3 sm:grid-cols-[11rem_1fr]">
+          <motion.dl variants={stagger} initial="initial" animate="animate" className="mt-5 grid gap-x-6 gap-y-3 sm:grid-cols-[11rem_1fr]">
             {RESULT_FIELDS.filter(([k]) => !(k === "further_topics" && NO_VALUE.has((result[k] || "").trim())))
               .map(([k, label]) => (
-                <div key={k} className="contents">
+                <motion.div key={k} variants={rise} className="grid gap-1 sm:col-span-2 sm:grid-cols-subgrid">
                   <dt className="text-sm text-soft">{label}</dt>
                   <dd className="m-0 text-[15px]">{result[k]}</dd>
-                </div>
+                </motion.div>
               ))}
             {result.open_points?.length > 0 && (
               <div className="contents">
@@ -72,7 +80,7 @@ export function ResultCard({ result, title, cost, children }:
                   {result.open_points.map((p: string) => <li key={p}>{p}</li>)}</ul></dd>
               </div>
             )}
-          </dl>
+          </motion.dl>
         </>
       )}
       {cost && <p className="hint cost mt-5 text-xs text-faint">{costLine(cost)}</p>}

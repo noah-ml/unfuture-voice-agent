@@ -577,3 +577,78 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Grafikkarte. Lehre: Auch „nur Optik“ an der Latenz-Anforderung messen.
 - **Tests:** Browser-Test setzt Chrome-Flags über `CHROME_FLAGS` (z. B. `--force-prefers-reduced-motion` = ohne Welle);
   `ui_screens.py` fotografiert jetzt auch das Antwortzeiten-Diagramm.
+
+## D44 – Messen statt raten: Phoenix-Tracing + Bewertung mit LLM-as-a-Judge · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah, nach der Präsentation):** das System mit Arize Phoenix auswerten, mit LLM-as-a-Judge prüfen und den
+  System-Prompt verbessern. **Reihenfolge bewusst: erst messen, dann ändern** – sonst gibt es kein Vorher/Nachher.
+- **Tracing (`app/tracing.py`):** Phoenix läuft lokal (`start-phoenix.bat`, eigene Umgebung `.venv-phoenix`, Daten in
+  `data/phoenix`, nichts verlässt den PC). Mit `PHOENIX_TRACING=1` zeichnet der Server jeden Claude-Aufruf auf
+  (OpenInference `AnthropicInstrumentor`: Prompt, Antwort, Tokens, Dauer) plus je Gründer-Antwort einen Span „turn“
+  (Gründer-Text rein, Milas gesprochene Antwort raus, Latenz-Teile als Attribute) und Spans für Analyst und
+  `save_result`. Alle Spans eines Gesprächs tragen dieselbe `session.id` → Phoenix zeigt das Gespräch unter
+  *Sessions* als Chat. Ohne Schalter passiert nichts (keine Pakete nötig) – Mac und Demo bleiben unverändert.
+  Gesendet wird im Hintergrund-Thread: Ein Gespräch wartet nie auf Phoenix.
+- **Bewertung einzelner Antworten (`scripts/eval_turns.py`, Fälle in `eval_cases.py`):** 29 Momente aus einem
+  Gespräch (6 Themen × 2 vage Antworten → nachhaken; 6 klare → weitergehen; 11 Sonderfälle: Rückfrage, will
+  beenden, zwei Themen auf einmal, Weigerung, Korrektur, Abschluss, Englisch, Du, lange Antwort, Abschweifen,
+  erste Antwort). Milas Antwort entsteht genau wie in der App (gleicher Prompt, gleiches Modell). Bewertet wird
+  doppelt: **Regeln im Code** (≤ 35 Wörter, genau eine Frage, keine Formatierung, Sie/Du, Englisch bleibt Englisch,
+  Abschluss ≤ 70 Wörter) und **ein Richter-Modell** (Claude Sonnet, feste Rubrik, strukturierte Ausgabe):
+  Soll-Verhalten erfüllt, schon Beantwortetes gefragt, etwas erfunden, KI-typische Muster (10 Muster nach der Idee
+  des „Humanizer“-Skills, auf gesprochenes Deutsch übertragen), Menschlichkeit 1–5. Jeder Lauf ist ein
+  **Phoenix-Experiment** auf demselben Datensatz → Vorher/Nachher nebeneinander.
+- **Bewertung ganzer Gespräche (`scripts/eval_calls.py`, Gründer in `personas.py`):** fünf simulierte Gründer über
+  den echten Server (Spracherkennung, Stimme, Analyst): Lukas (Traktion zuerst vage), Tobias (redet ausschweifend),
+  Petra (sehr knapp), David (Rückfrage, will keine Zahl nennen, muss früher weg), Alex (Englisch). Regeln: Latenz
+  (Median, p90, Anteil < 2 s), alle Themen gefragt, nie mehr als 2 Fragen pro Thema, Mila beendet das Gespräch.
+  Richter: Umgang mit diesem Gründer, Nachhaken, Wiederholungen, Natürlichkeit, abwechslungsreiche Einstiege,
+  **falsche/erfundene/fehlende Angaben im gespeicherten Ergebnis** (gegen das Faktenblatt).
+- **Richter kalibriert, bevor ihm geglaubt wird** (die Antworten selbst gelesen): (1) Test „Runde klar“ widersprach
+  D41 (Nachfrage zum Cap ist gewollt) → Erwartung korrigiert; (2) Länge beurteilte der Richter uneinheitlich
+  (gleiche 6 Sätze einmal ok, einmal nicht) → Länge prüft jetzt eine Regel im Code; (3) „Zwei Themen auf einmal“
+  war zu streng → eine Frage nach fehlender Kernangabe (bezahlt?) ist erlaubt; (4) Richter wertete Milas
+  Anweisungswissen („Team meldet sich in einer Woche“) als erfunden → Richter v2 kennt es. Grundsatz: **Zählbares
+  im Code, Urteile beim Richter.**
+- **Ausgangslage (alter Prompt, 87 Antworten, `baseline-v3`):** Soll-Verhalten 82/87, vage Antworten 36/36
+  nachgehakt – aber Menschlichkeit nur **3,38 / 5**, **nur 20/87 Antworten ohne KI-Muster** (am häufigsten:
+  generische Reaktion 29, Lob als Einstieg 25, Meta-Kommentar 22), 14× schon Beantwortetes gefragt, und **„Das …“
+  (meist „Das klingt nach …“) eröffnet 44 % der Antworten**. Laufschwankung zwischen zwei Läufen desselben Prompts:
+  ±0,02 bei der Menschlichkeit, ±3 bei „ohne Muster“.
+- **Kosten:** ~1 Cent pro bewerteter Antwort (Haiku + Sonnet-Richter), ein Lauf (87) ≈ 1 $; ein ganzes Gespräch ≈ 0,30 $
+  + Richter.
+
+## D45 – Humanizer als Prompt-Regeln: klingt menschlicher, ohne Zusatz-Latenz · in Arbeit (18.11.2026, V2)
+- **Wunsch (Noah):** Mila soll menschlicher klingen („Humanizer“). Gewählt: **nur Prompt-Regeln** – ein zweites Modell,
+  das jede Antwort umschreibt, kostete 0,3–0,8 s pro Antwort und bräche die < 2 s. Quelle der Regeln: die Muster des
+  Claude-Skills „humanizer“ (Wikipedia „Signs of AI writing“), auf gesprochenes Deutsch übertragen, plus Tipps aus dem
+  ElevenLabs-Prompting-Guide (kurze Bestätigungen, gesprochene Sprache).
+- **Zusätzlich behoben:** Rückfrage „Was passiert mit meinen Infos?“ → Mila wusste es nicht und wich defensiv aus;
+  jetzt kennt sie den Satz „Notizen + Zusammenfassung gehen ans Investment-Team, das sich innerhalb einer Woche
+  meldet“. Keine erfundene Anrede („Herr Gründer“, kam im Abschluss vor). Abschluss höchstens 60 Wörter (war 90–100).
+  Regel: nie nach etwas fragen, das nebenbei schon gesagt wurde.
+- **Vier Varianten gemessen** (gleicher Datensatz, je 87 Antworten, Phoenix-Experimente):
+
+| Variante | Menschlich (1–5) | ohne KI-Muster | Soll-Verhalten | häufigster Einstieg |
+|---|---|---|---|---|
+| Ausgangslage (alter Prompt) | 3,38 | 20/87 | 82/87 | „Das …“ 44 % |
+| A: Anleitung + Beispiele | **4,07** | **61/87** | 82/87 | „Verstehe“ 34 % |
+| B: A + Verbotsliste | 4,11 | 59/87 | 81/87 | „Okay“ 34 % |
+| C: A, Beispiele aus fremder Branche | 3,95 | 46/87 | 82/87 | „Das“/„Verstehe“ je 18 % |
+| D: C + Detail ohne Wertung | 3,95* | 29/43* | 39/43* | „Verstehe“ 40 %* |
+
+  \* D nur zur Hälfte gemessen – dann war das API-Guthaben aufgebraucht.
+- **Gelernt:** (1) Die **Verbotsliste bringt nichts** (B ≈ A, dafür mehr Doppelfragen) – die positive Anleitung macht
+  die Arbeit. (2) **Beispiele werden kopiert:** A's Beispiel „Achtzehn Prozent weniger Abfall, okay.“ stammte aus dem
+  Demo-Gründer und tauchte wörtlich in den Testantworten auf (Test-Leck, A ist dadurch geschönt); „Okay./Verstehe.“
+  im Beispiel → „Verstehe“ eröffnet ein Drittel der Antworten. Darum Beispiele aus fremder Branche (C/D).
+  (3) Ohne Wertungsverbot kommt Lob zurück („das ist Gold wert“).
+- **Offen:** D vollständig messen; Abwechslung über ein ganzes Gespräch prüfen (`eval_calls.py`, Richter „Einstiege
+  abwechslungsreich“) – die Einzelantwort-Tests sehen Wiederholungen über mehrere Antworten nicht.
+- **Wichtigster Befund der Gesprächs-Tests (alter Prompt, 3 von 5 Gesprächen, dann Guthaben leer):** Nicht die
+  Wortwahl, sondern der **Sprecherwechsel** ist die größte Schwäche: Mila übernimmt in Pausen **zwischen** den Sätzen
+  einer längeren Antwort (Stimme des Test-Gründers: 0,5–1,2 s Pause zwischen Sätzen). Tobias (ausschweifend):
+  29× unterbrochen (dazu 23 vorbereitete Antworten verworfen), in 320 s nur 1 von 6 Themen gefragt; Lukas 4×, Petra 2×. Lukas: Antwort unterbrochen → Mila klang nach Abschluss →
+  „das war's von meiner Seite“ → Gespräch nach 168 s ohne Markt, Finanzierung, Runde beendet. Latenz dabei gut
+  (Median 1,56–1,71 s). Teils Test-Artefakt (lange TTS-Pausen), aber echte Menschen machen solche Pausen auch.
+  Lösungsideen (Entscheidung Noah): semantische Ende-Erkennung („ist die Antwort inhaltlich fertig?“), bei vollständigem
+  Satz kurz auf bestätigte Stille warten (wie D39, kostet Latenz), oder Deepgram Flux (Turn-Erkennung im Modell).

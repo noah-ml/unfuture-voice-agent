@@ -44,6 +44,7 @@ from eval_cases import all_cases  # noqa: E402
 
 PHOENIX_URL = "http://127.0.0.1:6006"
 JUDGE_MODEL = "claude-sonnet-5-5"
+JUDGE_VERSION = 2   # 2: knows what Mila is told about the notes (v1 flagged that as invented)
 RESULTS = ROOT / "scripts" / "results"
 CLOSING = {"close", "close_summary"}
 CLOSING_WORDS = 70   # goodbye with summary: about 25 s of speech
@@ -147,6 +148,8 @@ JUDGE_SYSTEM = (
     "- repeats_known: Fragt Mila nach etwas, das der Gründer schon gesagt hat?\n"
     "- invented: Behauptet Mila Fakten, die niemand gesagt hat, nennt sie einen Namen, den der Gründer nicht "
     "selbst genannt hat, oder erfindet sie eine Anrede (z. B. „Herr Gründer“)?\n"
+    "  Nicht erfunden ist, was Mila aus ihren Anweisungen weiß: Ihre Notizen und eine Zusammenfassung gehen an das "
+    "Investment-Team, das sich innerhalb einer Woche mit den nächsten Schritten meldet.\n"
     "Länge und Satzanzahl bewertest du NICHT – die prüft eine Regel im Code.\n"
     "- ai_patterns: Welche dieser KI-typischen Muster kommen eindeutig vor (im Zweifel nicht)?\n"
     + "".join(f"  {k}: {v}\n" for k, v in PATTERNS.items()) +
@@ -249,9 +252,9 @@ async def run_phoenix(cases: list[dict], reps: int, concurrency: int, name: str)
             dataset_description="Moments in a founder call and what Mila should do next (eval_cases.py)")
     await px.experiments.run_experiment(
         dataset=dataset, task=mila, evaluators=[rules, judge], experiment_name=name,
-        experiment_description=f"code {git_version()}, prompt {prompt_fingerprint()}",
+        experiment_description=f"code {git_version()}, prompt {prompt_fingerprint()}, judge v{JUDGE_VERSION}",
         experiment_metadata={"code": git_version(), "prompt": prompt_fingerprint(), "speaker": Settings().llm_model,
-                             "judge": JUDGE_MODEL},
+                             "judge": JUDGE_MODEL, "judge_version": JUDGE_VERSION},
         repetitions=reps, concurrency=concurrency, print_summary=False, timeout=180)
     print(f"\nPhoenix: {PHOENIX_URL}  ->  Datasets -> {ds_name} -> Experiments -> {name}")
 

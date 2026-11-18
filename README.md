@@ -83,4 +83,4 @@ Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Gree
 | `web/` | Quellcode der Oberfläche (React, D48): `cd web; npm install; npm run build` → `static/ui/` |
 | `static/` | Ausgelieferte Seite: `index.html`, gebaute App `ui/`, Mikrofon-Worklet |
 | `scripts/` | Messungen (Latenz, Stimmen, Tempo), End-to-End- und Browser-Test, Nachhak-Test, Mac-Paket, Verlauf aufräumen |
-| `docs/` | Plan und Entscheidungslog (D1–D41) |
+| `docs/` | Plan, Entscheidungslog (D1–D51), Systemdesign `docs/design/voice-agent.md` + Diagramm `voice-agent-architecture.html` |

@@ -70,9 +70,9 @@ export function SettingsView({ current, defaults, version, voice, onSaved, onCan
         <Field legend="Anrede" hint={english ? "Auf Englisch gibt es kein Du/Sie." : "Wie die Agentin den Gründer anspricht."}>
           <Seg name="address" value={s.address} disabled={english} onChange={(v) => set({ address: v })} options={[["sie", "Sie"], ["du", "Du"]]} />
         </Field>
-        <Field legend="Stimme" hint="Bella klingt natürlicher. Fällt ElevenLabs aus, spricht automatisch die Deepgram-Stimme.">
+        <Field legend="Stimme" hint="Maya und Bella (ElevenLabs) klingen natürlicher. Fällt ElevenLabs aus, spricht automatisch die Deepgram-Stimme.">
           <Seg name="voice" value={s.voice} onChange={(v) => set({ voice: v })}
-               options={[["elevenlabs", "Bella · ElevenLabs"], ["deepgram", `${DEEPGRAM_NAME[s.language]} · Deepgram`]]} />
+               options={[["maya", "Maya · ElevenLabs"], ["elevenlabs", "Bella · ElevenLabs"], ["deepgram", `${DEEPGRAM_NAME[s.language]} · Deepgram`]]} />
         </Field>
         <Field legend="Geduld" hint={PATIENCE_HINT[s.patience]}>
           <Seg name="patience" value={s.patience} onChange={(v) => set({ patience: v })} options={[["fast", "Zügig"], ["normal", "Normal"], ["patient", "Geduldig"]]} />

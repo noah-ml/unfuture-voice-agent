@@ -1,7 +1,7 @@
 // Server API + texts/formatting shared by the views (ported from the old app.js, D48).
 export type Topic = { id?: string; title: string; status: "open" | "vague" | "clear"; notes: string; asked: number; closed: boolean }
 export type SettingsTopic = { id: string; title: string; goal: string; enabled: boolean }
-export type Settings = { agent_name: string; language: "de" | "en"; address: "sie" | "du"; voice: "elevenlabs" | "deepgram";
+export type Settings = { agent_name: string; language: "de" | "en"; address: "sie" | "du"; voice: "maya" | "elevenlabs" | "deepgram";
                          patience: "fast" | "normal" | "patient"; topics: SettingsTopic[] }
 export type Result = Record<string, any> | null
 export type Latency = { total: number; endpointing: number; llm: number; tts: number; held?: number }
@@ -68,7 +68,7 @@ export function listText(items: string[]) {
 export function settingsText(s: Settings) {
   const parts = [LANGUAGE_NAME[s.language]]
   if (s.language === "de") parts.push(s.address === "du" ? "Du" : "Sie")
-  parts.push(`Stimme ${s.voice === "elevenlabs" ? "Bella" : DEEPGRAM_NAME[s.language]}`)
+  parts.push(`Stimme ${s.voice === "maya" ? "Maya" : s.voice === "elevenlabs" ? "Bella" : DEEPGRAM_NAME[s.language]}`)
   parts.push(`Geduld ${PATIENCE_NAME[s.patience]}`)
   parts.push(`${s.topics.filter((t) => t.enabled).length} Themen`)
   return parts

@@ -63,7 +63,8 @@ class ElevenLabsTTS:
         self.http = http
         self.settings = settings
         self.stretch = 1.0  # ElevenLabs applies the speed itself (voice_settings.speed)
-        self.label = f"ElevenLabs {settings.elevenlabs_model}"
+        name = {"MGG5Irb57ATHvyIeTEYo": "Maya", "hpp4J3VqNfWAUOO0d1Us": "Bella"}.get(settings.elevenlabs_voice, "")
+        self.label = f"ElevenLabs {name} {settings.elevenlabs_model}".replace("  ", " ")
 
     def body(self, text: str, previous: str = "") -> dict:
         voice_settings = {"stability": 0.5, "similarity_boost": 0.75}

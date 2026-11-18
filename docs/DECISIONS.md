@@ -741,3 +741,12 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Eine kurze, konkrete Reaktion ohne Wertung (D) klingt menschlicher. D bleibt; E verworfen.
 - **Offen:** „Verstehe“ als häufigster Einstieg in Einzeltests (im echten Gespräch abwechslungsreicher, D45);
   Kalibrierung des Richters mit ~20 Bewertungen von Noah.
+
+## D51 – Neue Standardstimme: Maya (ElevenLabs) · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah, jetzt mit ElevenLabs-Abo):** Stimme „Maya“ (`MGG5Irb57ATHvyIeTEYo`) verwenden.
+- **Umsetzung:** neue Auswahl „Maya · ElevenLabs“ in den Einstellungen und **Standard** für neue Installationen;
+  „Bella · ElevenLabs“ und Deepgram bleiben wählbar. Der gespeicherte Wert `elevenlabs` bedeutet weiter Bella, damit
+  alte Einstellungen und Gespräche ihre Stimme behalten. Modell unverändert `eleven_v4_turbo`; Ersatz bei Ausfall
+  weiterhin Deepgram (D24). Auf dem PC ist Maya jetzt eingestellt.
+- **Gemessen:** erster Ton 0,72 s bei kalter Verbindung, 0,14 s warm (die App wärmt die Verbindung vor, während Claude
+  denkt). Browser-Gespräch mit Maya: 1,69 / 1,65 / 1,59 s (Stimme 0,14–0,17 s). 1 neuer Test (88).

@@ -54,4 +54,5 @@ class Settings:
     endpointing_ms: int = 250               # silence that ends a founder's turn (unfinished sentences wait longer)
     utterance_end_ms: int = 1000            # backup end-of-turn signal (word-timing based)
     unfinished_silence_s: float = 1.0       # sentence without . ? ! -> prepared answer waits for this much silence (D35)
+    end_check: bool = True                  # D46: semantic end-of-turn check before speaking
     finalize_gap_s: float = 0.7             # processed audio after the last word -> ask Deepgram to finalize (D37, D39)

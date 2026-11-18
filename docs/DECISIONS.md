@@ -617,7 +617,7 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **Kosten:** ~1 Cent pro bewerteter Antwort (Haiku + Sonnet-Richter), ein Lauf (87) ≈ 1 $; ein ganzes Gespräch ≈ 0,30 $
   + Richter.
 
-## D45 – Humanizer als Prompt-Regeln: klingt menschlicher, ohne Zusatz-Latenz · in Arbeit (18.11.2026, V2)
+## D45 – Humanizer als Prompt-Regeln: klingt menschlicher, ohne Zusatz-Latenz · umgesetzt (18.11.2026, V2)
 - **Wunsch (Noah):** Mila soll menschlicher klingen („Humanizer“). Gewählt: **nur Prompt-Regeln** – ein zweites Modell,
   das jede Antwort umschreibt, kostete 0,3–0,8 s pro Antwort und bräche die < 2 s. Quelle der Regeln: die Muster des
   Claude-Skills „humanizer“ (Wikipedia „Signs of AI writing“), auf gesprochenes Deutsch übertragen, plus Tipps aus dem
@@ -634,16 +634,18 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 | A: Anleitung + Beispiele | **4,07** | **61/87** | 82/87 | „Verstehe“ 34 % |
 | B: A + Verbotsliste | 4,11 | 59/87 | 81/87 | „Okay“ 34 % |
 | C: A, Beispiele aus fremder Branche | 3,95 | 46/87 | 82/87 | „Das“/„Verstehe“ je 18 % |
-| D: C + Detail ohne Wertung | 3,95* | 29/43* | 39/43* | „Verstehe“ 40 %* |
-
-  \* D nur zur Hälfte gemessen – dann war das API-Guthaben aufgebraucht.
+| **D: C + Detail ohne Wertung (gewählt)** | **4,13** | **67/87** | **85/87** | „Verstehe“ 51 % (s. u.) |
 - **Gelernt:** (1) Die **Verbotsliste bringt nichts** (B ≈ A, dafür mehr Doppelfragen) – die positive Anleitung macht
   die Arbeit. (2) **Beispiele werden kopiert:** A's Beispiel „Achtzehn Prozent weniger Abfall, okay.“ stammte aus dem
   Demo-Gründer und tauchte wörtlich in den Testantworten auf (Test-Leck, A ist dadurch geschönt); „Okay./Verstehe.“
   im Beispiel → „Verstehe“ eröffnet ein Drittel der Antworten. Darum Beispiele aus fremder Branche (C/D).
   (3) Ohne Wertungsverbot kommt Lob zurück („das ist Gold wert“).
-- **Offen:** D vollständig messen; Abwechslung über ein ganzes Gespräch prüfen (`eval_calls.py`, Richter „Einstiege
-  abwechslungsreich“) – die Einzelantwort-Tests sehen Wiederholungen über mehrere Antworten nicht.
+- **Ganze Gespräche als Text (`scripts/sim_text.py`, ohne Sprache = ohne Sprecherwechsel-Probleme, 4 Gründer):**
+  In Einzeltests sieht Mila ihre früheren Antworten nicht – im echten Gespräch schon, dort greift „nie zweimal
+  gleich anfangen“: häufigster Einstieg alt 42–57 % → D 10–40 %, gleicher Einstieg direkt hintereinander alt 1–3 → D
+  0–1 pro Gespräch. Der Gesprächs-Richter gibt beiden 2–3/5 „natürlich“ (bei 4 Gesprächen kein messbarer
+  Unterschied). Bei beiden Prompts enthält das gespeicherte Ergebnis 1–3 falsche Angaben → betrifft Analyst/
+  `save_result`, nicht den Sprech-Prompt; eigener nächster Prüfpunkt.
 - **Wichtigster Befund der Gesprächs-Tests (alter Prompt, 3 von 5 Gesprächen, dann Guthaben leer):** Nicht die
   Wortwahl, sondern der **Sprecherwechsel** ist die größte Schwäche: Mila übernimmt in Pausen **zwischen** den Sätzen
   einer längeren Antwort (Stimme des Test-Gründers: 0,5–1,2 s Pause zwischen Sätzen). Tobias (ausschweifend):

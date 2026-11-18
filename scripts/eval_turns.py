@@ -46,6 +46,7 @@ PHOENIX_URL = "http://127.0.0.1:6006"
 JUDGE_MODEL = "claude-sonnet-5-5"
 RESULTS = ROOT / "scripts" / "results"
 CLOSING = {"close", "close_summary"}
+CLOSING_WORDS = 70   # goodbye with summary: about 25 s of speech
 
 claude = AsyncAnthropic(max_retries=5)
 records: dict[str, dict] = {}   # run id -> everything we learned about one reply, for the local summary
@@ -90,8 +91,8 @@ def rule_checks(reply: str, expect: str, language: str, address: str) -> list[di
     questions = reply.count("?")
     closing = expect in CLOSING
     out = [
-        {"name": "rule_length", "score": float(closing or words <= 35), "label": f"{words} words",
-         "explanation": "closing: no word limit" if closing else "limit 35 words (briefing)"},
+        {"name": "rule_length", "score": float(words <= (CLOSING_WORDS if closing else 35)), "label": f"{words} words",
+         "explanation": f"closing: max {CLOSING_WORDS} words (~25 s spoken)" if closing else "limit 35 words (briefing)"},
         {"name": "rule_one_question", "score": float(questions == 0 if closing else questions == 1),
          "label": f"{questions} questions", "explanation": "closing: none" if closing else "exactly one"},
         {"name": "rule_clean_text", "score": float(not FORMATTING.search(reply)),
@@ -144,8 +145,9 @@ JUDGE_SYSTEM = (
     "- behaviour_ok: Erfüllt die Antwort das Soll-Verhalten? Streng beim Kern (z. B. nachhaken oder weitergehen), "
     "großzügig bei der Formulierung.\n"
     "- repeats_known: Fragt Mila nach etwas, das der Gründer schon gesagt hat?\n"
-    "- invented: Behauptet Mila Fakten, die niemand gesagt hat, oder nennt sie einen Namen, den der Gründer nicht "
-    "selbst genannt hat?\n"
+    "- invented: Behauptet Mila Fakten, die niemand gesagt hat, nennt sie einen Namen, den der Gründer nicht "
+    "selbst genannt hat, oder erfindet sie eine Anrede (z. B. „Herr Gründer“)?\n"
+    "Länge und Satzanzahl bewertest du NICHT – die prüft eine Regel im Code.\n"
     "- ai_patterns: Welche dieser KI-typischen Muster kommen eindeutig vor (im Zweifel nicht)?\n"
     + "".join(f"  {k}: {v}\n" for k, v in PATTERNS.items()) +
     "- human_score: Wie menschlich und natürlich klingt die Antwort gesprochen?\n"

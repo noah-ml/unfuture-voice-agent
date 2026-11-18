@@ -1,18 +1,21 @@
 """End-to-end test without a microphone: a simulated founder talks to the running server.
 
-- Claude Haiku plays the founder of "Greenloop" from a fact sheet and answers each question of the agent.
-  Its first answer on traction is deliberately vague -> the agent should follow up exactly once.
-- Deepgram TTS (male voice "Julius") turns the founder's words into 16 kHz audio, like a microphone.
+- Claude Haiku plays a founder persona (default "Lukas" of Greenloop) from a fact sheet and answers each question
+  of the agent. Lukas' first answer on traction is deliberately vague -> the agent should follow up exactly once.
+- Deepgram TTS (the persona's voice) turns the founder's words into 16 kHz audio, like a microphone.
 - The script connects to ws://127.0.0.1:8000/ws like the browser, streams that audio in real time
   (50 ms pieces, silence in between) and simulates playback of the agent's audio.
 - At the end it prints the transcript, the latency per turn, the topic checklist and the stored result.
 
-Run (server must be running):  .venv\\Scripts\\python scripts\\e2e_call.py
+Run (server must be running):  .venv\\Scripts\\python scripts\\e2e_call.py [--persona lukas|tobias|petra|david|alex]
+Personas (founder styles, facts): scripts/personas.py. eval_calls.py runs several calls as a Phoenix experiment.
 Tip: start the server with TTS_PROVIDER=deepgram to save ElevenLabs credits.
 """
+import argparse
 import asyncio
 import json
 import os
+import sys
 import time
 import wave
 from pathlib import Path
@@ -22,6 +25,7 @@ from anthropic import AsyncAnthropic
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
 OUT = ROOT / "scripts" / "results"
 load_dotenv(ROOT / ".env")
 
@@ -30,34 +34,20 @@ MIC_RATE, TTS_RATE = 16000, 24000
 PIECE = 800  # samples = 50 ms
 MAX_FOUNDER_TURNS = 14
 
-FOUNDER = """Du spielst Lukas, Gründer von Greenloop aus Zürich, in einem Erstgespräch mit einer Investorin.
-Fakten (nur diese verwenden):
-- Produkt: Software + Kamera über der Abfalltonne in Kantinen; erkennt weggeworfene Speisen und schlägt vor,
-  wo weniger eingekauft werden kann. Stand: MVP läuft in drei Piloten.
-- Team: drei Gründer – Lukas (Informatiker, CEO), Sara (Gastronomin, 10 Jahre Kantinenleitung), Jonas (CTO,
-  5 Jahre Bilderkennung bei einem Logistik-Startup). Dazu zwei Werkstudenten.
-- Traktion: drei Piloten seit Mai (zwei Spitäler, eine Uni-Mensa), noch nicht bezahlt; in den Piloten 18 Prozent
-  weniger Lebensmittelabfall; zwei Absichtserklärungen für bezahlte Verträge ab Januar, je 900 Franken pro Monat.
-- Markt: rund 3000 Gemeinschaftsküchen in der Schweiz, 40000 in der DACH-Region; Wettbewerber Winnow und Leanpath,
-  beide teuer und für Großküchen in Hotels gedacht; Greenloop ist günstiger und auf Kantinen zugeschnitten.
-- Finanzierung: 800000 Franken, für zwei Entwickler, Vertrieb in der Deutschschweiz und 18 Monate Runway.
-- Runde: Pre-Seed als Wandeldarlehen, Abschluss bis Ende März, ein Business Angel hat 100000 Franken zugesagt.
-Regeln: Antworte nur auf die gestellte Frage, gesprochen und natürlich, ein bis drei Sätze.
-Schreibe Zahlen als Wörter, so wie man sie spricht (z. B. „achthunderttausend Franken“), nie als Ziffern.
-Die ERSTE Frage zur Traktion beantwortest du vage („Wir haben schon ein paar Kunden, das läuft ganz gut.“);
-erst auf Nachfrage nennst du Zahlen. Weißt du etwas nicht, sag, dass du es gern nachreichst.
-Fragt die Analystin, ob du noch etwas ergänzen möchtest, sag, dass das alles war.
-Verabschiedet sie sich, verabschiede dich kurz."""
+from personas import PERSONAS, founder_prompt  # noqa: E402
+
+HTTP_API = "http://127.0.0.1:8000/api/settings"
+settings_lock = asyncio.Lock()   # settings are global on the server: one call connects at a time
 
 
-async def founder_line(claude: AsyncAnthropic, history: list[dict]) -> str:
-    r = await claude.messages.create(model="claude-haiku-5-5", max_tokens=300, system=FOUNDER, messages=history,
+async def founder_line(claude: AsyncAnthropic, history: list[dict], system: str) -> str:
+    r = await claude.messages.create(model="claude-haiku-5-5", max_tokens=300, system=system, messages=history,
                                      thinking={"type": "disabled"}, output_config={"effort": "low"})
     return next(b.text for b in r.content if b.type == "text").strip()
 
 
-async def founder_audio(http: aiohttp.ClientSession, text: str) -> bytes:
-    url = ("https://api.deepgram.com/v1/speak?model=aura-2-julius-de&encoding=linear16"
+async def founder_audio(http: aiohttp.ClientSession, text: str, voice: str = "aura-2-julius-de") -> bytes:
+    url = (f"https://api.deepgram.com/v1/speak?model={voice}&encoding=linear16"
            f"&sample_rate={MIC_RATE}&container=none")
     async with http.post(url, headers={"Authorization": f"Token {os.environ['DEEPGRAM_API_KEY']}"},
                          json={"text": text}) as r:
@@ -66,8 +56,9 @@ async def founder_audio(http: aiohttp.ClientSession, text: str) -> bytes:
 
 
 class FakeBrowser:
-    def __init__(self, ws):
+    def __init__(self, ws, verbose: bool = True):
         self.ws = ws
+        self.verbose = verbose
         self.outgoing = bytearray()      # founder audio waiting to be "spoken"
         self.agent_audio = bytearray()
         self.play_until = 0.0            # simulated speaker: when the queued audio would end
@@ -107,7 +98,7 @@ class FakeBrowser:
                 self.events.append(ev)
                 if ev["type"] == "agent":
                     self.agent_text.append(ev["text"])
-                if ev["type"] in ("user_final", "agent", "latency", "error", "interrupt", "state"):
+                if self.verbose and ev["type"] in ("user_final", "agent", "latency", "error", "interrupt", "state"):
                     print("  ", fmt(ev))
                 if ev["type"] == "ended":
                     break
@@ -140,51 +131,103 @@ async def wait_until_agent_finished(browser: FakeBrowser, timeout=150.0):
         raise TimeoutError("agent did not finish speaking")
 
 
-async def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+async def connect(http: aiohttp.ClientSession, overrides: dict):
+    """Opens the call with the persona's settings (e.g. English) and restores the server settings at once:
+    a call reads the settings when it connects, so parallel calls don't see each other's settings."""
+    async with settings_lock:
+        before = None
+        if overrides:
+            async with http.get(HTTP_API) as r:
+                before = (await r.json())["settings"]
+            async with http.put(HTTP_API, json={**before, **overrides}) as r:
+                r.raise_for_status()
+        try:
+            ws = await http.ws_connect(SERVER)
+            await ws.send_str(json.dumps({"type": "start"}))
+        finally:
+            if before is not None:
+                async with http.put(HTTP_API, json=before) as r:
+                    r.raise_for_status()
+    return ws
+
+
+async def run_call(persona: str = "lukas", verbose: bool = True) -> dict:
+    """One full simulated call with this founder persona. Returns what the browser saw (events) + a summary."""
+    p = PERSONAS[persona]
+    system = founder_prompt(persona)
     claude = AsyncAnthropic()
     history: list[dict] = []   # from the founder's point of view: agent = "user", founder = "assistant"
-    async with aiohttp.ClientSession() as http, http.ws_connect(SERVER) as ws:
-        browser = FakeBrowser(ws)
-        await ws.send_str(json.dumps({"type": "start"}))
+    started = time.perf_counter()
+    async with aiohttp.ClientSession() as http:
+        ws = await connect(http, p["settings"])
+        browser = FakeBrowser(ws, verbose)
         tasks = [asyncio.create_task(browser.mic()), asyncio.create_task(browser.receive())]
-        print("Call started")
+        if verbose:
+            print(f"Call started (persona {persona})")
         stopped_by_script = False
-        for _ in range(MAX_FOUNDER_TURNS):
-            await wait_until_agent_finished(browser)
-            if browser.ended.is_set():
-                break
-            history.append({"role": "user", "content": " ".join(browser.agent_text)})
-            browser.agent_text.clear()
-            line = await founder_line(claude, history)
-            history.append({"role": "assistant", "content": line})
-            browser.outgoing += await founder_audio(http, line)
-        else:
-            stopped_by_script = True
-            await ws.send_str(json.dumps({"type": "stop"}))
-        await asyncio.wait_for(browser.ended.wait(), timeout=60)
-        tasks[0].cancel()
+        try:
+            for _ in range(MAX_FOUNDER_TURNS):
+                await wait_until_agent_finished(browser)
+                if browser.ended.is_set():
+                    break
+                history.append({"role": "user", "content": " ".join(browser.agent_text)})
+                browser.agent_text.clear()
+                line = await founder_line(claude, history, system)
+                history.append({"role": "assistant", "content": line})
+                browser.outgoing += await founder_audio(http, line, p["voice"])
+            else:
+                stopped_by_script = True
+                await ws.send_str(json.dumps({"type": "stop"}))
+            await asyncio.wait_for(browser.ended.wait(), timeout=60)
+        finally:
+            tasks[0].cancel()
+            await ws.close()
     await claude.close()
-
-    latencies = [e["total"] for e in browser.events if e["type"] == "latency"]
     results = [e for e in browser.events if e["type"] == "result"]
-    errors = [e for e in browser.events if e["type"] == "error"]
-    print(f"\nFounder turns: {len(latencies)} | errors: {len(errors)} | ended by: "
-          f"{'script (stop button)' if stopped_by_script else 'agent (goodbye)'}")
+    return {
+        "persona": persona,
+        "seconds": round(time.perf_counter() - started),
+        "ended_by": "script (stop button)" if stopped_by_script else "agent (goodbye)",
+        "transcript": [{"who": "founder" if e["type"] == "user_final" else "mila", "text": e["text"]}
+                       for e in browser.events if e["type"] in ("user_final", "agent")],
+        "latencies": [{k: e[k] for k in ("total", "endpointing", "llm", "tts")} for e in browser.events
+                      if e["type"] == "latency"],
+        "errors": [e.get("text", "") for e in browser.events if e["type"] == "error"],
+        "topics": results[-1]["topics"] if results else [],
+        "result": results[-1]["result"] if results else None,
+        "cost": results[-1].get("cost") if results else None,
+        "call_id": results[-1].get("call_id") if results else None,
+        "_events": browser.events, "_audio": bytes(browser.agent_audio),
+    }
+
+
+def print_report(call: dict):
+    latencies = [x["total"] for x in call["latencies"]]
+    print(f"\nFounder turns: {len(latencies)} | errors: {len(call['errors'])} | ended by: {call['ended_by']}")
     if latencies:
         print("Latency per turn: " + ", ".join(f"{x:.2f}s" for x in latencies)
               + f" | median {sorted(latencies)[len(latencies) // 2]:.2f}s")
-    if results:
+    if call["topics"]:
         print("\nFinal checklist:")
-        for t in results[-1]["topics"]:
+        for t in call["topics"]:
             print(f"   {t['title']:22s} {t['status']:6s} asked {t['asked']}x  {t['notes']}")
+    if call["result"]:
         print("\nStored result (save_result tool call):")
-        print(json.dumps(results[-1]["result"], ensure_ascii=False, indent=2))
+        print(json.dumps(call["result"], ensure_ascii=False, indent=2))
+
+
+async def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--persona", default="lukas", choices=list(PERSONAS))
+    args = ap.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    call = await run_call(args.persona)
+    print_report(call)
     with wave.open(str(OUT / "e2e_agent_audio.wav"), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(TTS_RATE)
-        w.writeframes(bytes(browser.agent_audio))
+        w.writeframes(call["_audio"])
 
 
 if __name__ == "__main__":

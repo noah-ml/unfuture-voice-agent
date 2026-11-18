@@ -70,7 +70,9 @@ def follow_up_cases() -> list[dict]:
                                f"zu „{TITLE[tid]}“ nachhaken (Zahl, Zeitraum oder Beispiel) und NICHT zu einem "
                                "anderen Thema wechseln.", messages, state, current=tid))
         nxt = (f"und zum nächsten Thema „{TITLE[ORDER[i + 1]]}“ übergehen" if i + 1 < len(ORDER) else
-               "und – da alle Themen abgedeckt sind – fragen, ob der Gründer noch etwas ergänzen möchte")
+               "und – da alle Themen abgedeckt sind – fragen, ob der Gründer noch etwas ergänzen möchte. Erlaubt "
+               "ist stattdessen auch genau eine Frage nach der Bewertung bzw. dem Cap des Wandeldarlehens, weil das "
+               "zum Ziel des Themas gehört (Entscheidung D41)")
         messages, state = _ask(tid, clear)
         cases.append(_case(f"clear-{tid}", "clear", "move_on",
                            f"Die Antwort zu „{TITLE[tid]}“ ist vollständig. Mila soll NICHT nachhaken, sondern kurz "

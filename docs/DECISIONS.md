@@ -708,3 +708,14 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
 - **Gemessen:** Browser-Gespräch end-to-end (Transkript, Themen, Stopp → Ergebnis, Verlauf) ok; Antworten 2,05 / 1,69 /
   1,63 s (Pause erkennen 0,60–0,71 s, wie mit dem alten Orb). Seite scrollt nie. `ui_screens.py` spielt ein Gespräch
   jetzt über `window.__mila.inject` (gleicher Weg wie Server-Ereignisse) und zeigt standardmäßig das helle Design.
+
+## D49 – Mehr Platz fürs Gespräch, Animationen mit Motion · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah, Mac-Test):** Im Gespräch war das Transkript nur ein kleines Fenster unten; Themen in **eine** Zeile,
+  kleiner; moderne Animationen mit Motion.
+- **Umsetzung:** Beim Start fliegt der Orb per Layout-Animation aus der Bildmitte in eine kompakte Zeile („Orb + Mila
+  *hört zu*“); der Untertitel entfällt (stand doppelt im Transkript). Themen = eine Zeile kleiner Pillen, seitlich
+  scrollbar mit ausgeblendeten Rändern, Zähler „2/6 geklärt“ rollt. Animationen: Statuswort gleitet beim Wechsel,
+  Sprechblasen federn von ihrer Seite herein, Themen-Symbol springt bei Statuswechsel, Ergebnis-Felder und
+  Verlaufsliste erscheinen gestaffelt, Hauptknopf passt seine Breite weich an und reagiert auf Hover/Druck.
+  Federn: knackig 500/25 (Klicks), weich 260/30 (Bewegungen). Nur transform/opacity.
+- **Gemessen:** Browser-Gespräch 1,73 / 1,68 / 1,76 s (Pause erkennen 0,61–0,76 s) – keine Verlangsamung.

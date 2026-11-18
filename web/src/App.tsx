@@ -5,7 +5,7 @@ import { VoiceOrb } from "./beui/voice-orb"
 import { api, isDu, listText, settingsText, startTopics, STATUS_TEXT, type Result, type Settings, type Topic } from "./api"
 import { CallEngine, type ServerEvent } from "./engine"
 import { History } from "./History"
-import { EASE, enter, Msg, ResultCard, TopicList } from "./parts"
+import { enter, Msg, ResultCard, SPRING_SNAP, SPRING_SOFT, TopicList } from "./parts"
 import { SettingsView } from "./SettingsView"
 
 type Message = { role: "agent" | "user"; text: string; turn?: number; interim?: boolean; cut?: boolean }
@@ -103,8 +103,7 @@ export function App() {
   const s = settings?.current
   const du = s ? isDu(s) : false
   const name = s?.agent_name || "Mila"
-  const last = messages[messages.length - 1]
-  const caption = last ? last.text.split(/(?<=[.!?])\s+/).slice(-2).join(" ") : ""
+  const clearCount = topics.filter((t) => t.status === "clear").length
   const idle = mode === "start"
 
   return (
@@ -130,28 +129,39 @@ export function App() {
       <main className="relative z-10 min-h-0 flex-1">
         <AnimatePresence mode="wait">
           {view === "call" && (
-            <motion.div key="call" {...enter} className="stage mx-auto flex h-full max-w-3xl flex-col items-center px-4 md:px-8">
-              {/* hero: the orb, what Mila is doing, the last thing said */}
-              <div className={`flex w-full flex-col items-center ${started ? "pt-2" : "pt-[8vh]"}`}>
-                <VoiceOrb activity={activity} colors={ORB_COLORS} active={!idle || !started}
-                          className={`t-mila ${started ? "w-36 md:w-44" : "w-44 md:w-56"}`} aria-label={`${name}: ${STATUS_TEXT[status] ?? status}`} />
-                {started && <p className="m-0 mt-4 text-center text-2xl md:text-3xl">
-                  <span className="text-soft">{name} </span><span className="font-serif italic">{STATUS_TEXT[status] ?? status}</span>
-                </p>}
-                <div className={`mt-2 w-full max-w-xl text-center ${started ? "min-h-12" : ""}`} aria-live="polite">
-                  <AnimatePresence mode="wait">
-                    {caption && <motion.p key={caption} {...enter} className="m-0 text-[15px] leading-relaxed text-soft">{caption}</motion.p>}
-                  </AnimatePresence>
-                </div>
-              </div>
+            <motion.div key="call" {...enter} className="stage mx-auto flex h-full max-w-4xl flex-col items-center px-4 md:px-8">
+              {/* hero: big orb on the start screen; in a call it flies into one compact row - the conversation gets the space */}
+              <motion.div layout transition={SPRING_SOFT}
+                          className={`flex w-full items-center ${started ? "flex-row justify-center gap-4 pt-1" : "flex-col pt-[8vh]"}`}>
+                <motion.div layout transition={SPRING_SOFT} className={started ? "w-16 md:w-[72px]" : "w-44 md:w-56"}>
+                  <VoiceOrb activity={activity} colors={ORB_COLORS} active={!idle || !started} className="w-full"
+                            aria-label={`${name}: ${STATUS_TEXT[status] ?? status}`} />
+                </motion.div>
+                {started && (
+                  <motion.p layout initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={SPRING_SOFT}
+                            className="m-0 flex items-baseline gap-2 text-xl md:text-2xl" aria-live="polite">
+                    <span className="text-soft">{name}</span>
+                    <span className="relative inline-grid overflow-hidden">
+                      <AnimatePresence mode="popLayout" initial={false}>
+                        <motion.span key={status} className="font-serif italic" transition={SPRING_SNAP}
+                                     initial={{ y: "90%", opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: "-90%", opacity: 0 }}>
+                          {STATUS_TEXT[status] ?? status}</motion.span>
+                      </AnimatePresence>
+                    </span>
+                  </motion.p>
+                )}
+              </motion.div>
 
-              <nav aria-label="Gesprächsstand" className="mt-1 w-full" hidden={!started}>
+              <nav aria-label="Gesprächsstand" className="mt-3 flex w-full items-center gap-3" hidden={!started}>
                 <TopicList id="topic-list" topics={topics} compact />
-                <p id="topic-progress" className="m-0 mt-2 text-center text-xs text-faint">
-                  {topics.filter((t) => t.status === "clear").length} von {topics.length} Themen geklärt</p>
+                <span id="topic-progress" className="shrink-0 text-xs text-faint tabular-nums">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span key={clearCount} className="inline-block" transition={SPRING_SNAP}
+                                 initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -8, opacity: 0 }}>{clearCount}</motion.span>
+                  </AnimatePresence>/{topics.length} geklärt</span>
               </nav>
 
-              <div ref={scroller} id="transcript" aria-live="polite" className={`transcript scroll grid ${started ? "mt-5" : "mt-2"} min-h-0 w-full flex-1 content-start gap-3 pb-32`}>
+              <div ref={scroller} id="transcript" aria-live="polite" className={`transcript scroll grid ${started ? "mt-4" : "mt-2"} min-h-0 w-full flex-1 content-start gap-3 pb-32`}>
                 {!started && s && (
                   <motion.div id="empty" {...enter} className="mx-auto max-w-lg text-center">
                     <h1 id="empty-title" className="m-0 font-serif text-4xl font-normal leading-tight md:text-5xl">
@@ -197,8 +207,8 @@ export function App() {
         <footer className="bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 pb-6">
           <AnimatePresence>{error && <motion.div id="error" role="alert" {...enter}
             className="pointer-events-auto max-w-md rounded-2xl bg-danger px-4 py-2 text-sm text-white">{error}</motion.div>}</AnimatePresence>
-          <motion.button id="call" type="button" data-mode={mode} disabled={mode === "busy"} onClick={toggleCall}
-                         whileTap={{ scale: 0.96 }} transition={{ type: "spring", stiffness: 500, damping: 25 }}
+          <motion.button layout id="call" type="button" data-mode={mode} disabled={mode === "busy"} onClick={toggleCall}
+                         whileTap={{ scale: 0.95 }} whileHover={{ y: -2 }} transition={SPRING_SNAP}
                          className={`pointer-events-auto t-mila flex items-center gap-2.5 rounded-full px-7 py-4 text-[15px] font-medium shadow-[0_12px_40px_rgb(0_0_0/0.14)]
                            ${mode === "stop" ? "bg-danger text-white" : "bg-ink text-paper"} disabled:opacity-60`}>
             <span className={`size-2 rounded-full ${mode === "stop" ? "bg-white" : "bg-[#e8754d]"}`} />
@@ -211,4 +221,3 @@ export function App() {
   )
 }
 
-export { EASE }

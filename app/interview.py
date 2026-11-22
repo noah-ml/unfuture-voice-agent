@@ -114,9 +114,9 @@ class Interview:
 
         if self.should_close(founder_turns):
             lines.append(
-                "Das Gespräch ist fertig. Fasse die wichtigsten Punkte in höchstens vier kurzen Sätzen zusammen, "
-                "sage, dass sich das Team innerhalb einer Woche mit den nächsten Schritten meldet, bedanke dich "
-                "und verabschiede dich. Stelle keine Frage mehr.")
+                "Das Gespräch ist fertig. Fasse die zwei, drei wichtigsten Punkte in zwei kurzen Sätzen zusammen, "
+                "sage, dass sich das Team innerhalb einer Woche mit den nächsten Schritten meldet, bedanke dich kurz "
+                "und verabschiede dich. Insgesamt höchstens 60 Wörter, keine Frage mehr.")
             return "\n".join(lines)
 
         # The code names the allowed topics explicitly: at most a follow-up on the current topic, else the next one.

@@ -18,7 +18,7 @@ def _code_version() -> str:
     """Short fingerprint of the code: changes whenever a server or browser file changes.
     The page compares it with the server and reloads itself if it is outdated."""
     h = hashlib.sha1()
-    for path in sorted([*ROOT.glob("app/*.py"), *ROOT.glob("static/*")]):
+    for path in sorted([*ROOT.glob("app/*.py"), *ROOT.glob("static/**/*")]):   # incl. static/orb (D47)
         if path.is_file():
             h.update(path.name.encode())
             h.update(path.read_bytes().replace(b"\r\n", b"\n"))
@@ -54,4 +54,5 @@ class Settings:
     endpointing_ms: int = 250               # silence that ends a founder's turn (unfinished sentences wait longer)
     utterance_end_ms: int = 1000            # backup end-of-turn signal (word-timing based)
     unfinished_silence_s: float = 1.0       # sentence without . ? ! -> prepared answer waits for this much silence (D35)
+    end_check: bool = True                  # D46: semantic end-of-turn check before speaking
     finalize_gap_s: float = 0.7             # processed audio after the last word -> ask Deepgram to finalize (D37, D39)

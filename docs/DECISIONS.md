@@ -577,3 +577,223 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   Grafikkarte. Lehre: Auch „nur Optik“ an der Latenz-Anforderung messen.
 - **Tests:** Browser-Test setzt Chrome-Flags über `CHROME_FLAGS` (z. B. `--force-prefers-reduced-motion` = ohne Welle);
   `ui_screens.py` fotografiert jetzt auch das Antwortzeiten-Diagramm.
+
+## D44 – Messen statt raten: Phoenix-Tracing + Bewertung mit LLM-as-a-Judge · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah, nach der Präsentation):** das System mit Arize Phoenix auswerten, mit LLM-as-a-Judge prüfen und den
+  System-Prompt verbessern. **Reihenfolge bewusst: erst messen, dann ändern** – sonst gibt es kein Vorher/Nachher.
+- **Tracing (`app/tracing.py`):** Phoenix läuft lokal (`start-phoenix.bat`, eigene Umgebung `.venv-phoenix`, Daten in
+  `data/phoenix`, nichts verlässt den PC). Mit `PHOENIX_TRACING=1` zeichnet der Server jeden Claude-Aufruf auf
+  (OpenInference `AnthropicInstrumentor`: Prompt, Antwort, Tokens, Dauer) plus je Gründer-Antwort einen Span „turn“
+  (Gründer-Text rein, Milas gesprochene Antwort raus, Latenz-Teile als Attribute) und Spans für Analyst und
+  `save_result`. Alle Spans eines Gesprächs tragen dieselbe `session.id` → Phoenix zeigt das Gespräch unter
+  *Sessions* als Chat. Ohne Schalter passiert nichts (keine Pakete nötig) – Mac und Demo bleiben unverändert.
+  Gesendet wird im Hintergrund-Thread: Ein Gespräch wartet nie auf Phoenix.
+- **Bewertung einzelner Antworten (`scripts/eval_turns.py`, Fälle in `eval_cases.py`):** 29 Momente aus einem
+  Gespräch (6 Themen × 2 vage Antworten → nachhaken; 6 klare → weitergehen; 11 Sonderfälle: Rückfrage, will
+  beenden, zwei Themen auf einmal, Weigerung, Korrektur, Abschluss, Englisch, Du, lange Antwort, Abschweifen,
+  erste Antwort). Milas Antwort entsteht genau wie in der App (gleicher Prompt, gleiches Modell). Bewertet wird
+  doppelt: **Regeln im Code** (≤ 35 Wörter, genau eine Frage, keine Formatierung, Sie/Du, Englisch bleibt Englisch,
+  Abschluss ≤ 70 Wörter) und **ein Richter-Modell** (Claude Sonnet, feste Rubrik, strukturierte Ausgabe):
+  Soll-Verhalten erfüllt, schon Beantwortetes gefragt, etwas erfunden, KI-typische Muster (10 Muster nach der Idee
+  des „Humanizer“-Skills, auf gesprochenes Deutsch übertragen), Menschlichkeit 1–5. Jeder Lauf ist ein
+  **Phoenix-Experiment** auf demselben Datensatz → Vorher/Nachher nebeneinander.
+- **Bewertung ganzer Gespräche (`scripts/eval_calls.py`, Gründer in `personas.py`):** fünf simulierte Gründer über
+  den echten Server (Spracherkennung, Stimme, Analyst): Lukas (Traktion zuerst vage), Tobias (redet ausschweifend),
+  Petra (sehr knapp), David (Rückfrage, will keine Zahl nennen, muss früher weg), Alex (Englisch). Regeln: Latenz
+  (Median, p90, Anteil < 2 s), alle Themen gefragt, nie mehr als 2 Fragen pro Thema, Mila beendet das Gespräch.
+  Richter: Umgang mit diesem Gründer, Nachhaken, Wiederholungen, Natürlichkeit, abwechslungsreiche Einstiege,
+  **falsche/erfundene/fehlende Angaben im gespeicherten Ergebnis** (gegen das Faktenblatt).
+- **Richter kalibriert, bevor ihm geglaubt wird** (die Antworten selbst gelesen): (1) Test „Runde klar“ widersprach
+  D41 (Nachfrage zum Cap ist gewollt) → Erwartung korrigiert; (2) Länge beurteilte der Richter uneinheitlich
+  (gleiche 6 Sätze einmal ok, einmal nicht) → Länge prüft jetzt eine Regel im Code; (3) „Zwei Themen auf einmal“
+  war zu streng → eine Frage nach fehlender Kernangabe (bezahlt?) ist erlaubt; (4) Richter wertete Milas
+  Anweisungswissen („Team meldet sich in einer Woche“) als erfunden → Richter v2 kennt es. Grundsatz: **Zählbares
+  im Code, Urteile beim Richter.**
+- **Ausgangslage (alter Prompt, 87 Antworten, `baseline-v3`):** Soll-Verhalten 82/87, vage Antworten 36/36
+  nachgehakt – aber Menschlichkeit nur **3,38 / 5**, **nur 20/87 Antworten ohne KI-Muster** (am häufigsten:
+  generische Reaktion 29, Lob als Einstieg 25, Meta-Kommentar 22), 14× schon Beantwortetes gefragt, und **„Das …“
+  (meist „Das klingt nach …“) eröffnet 44 % der Antworten**. Laufschwankung zwischen zwei Läufen desselben Prompts:
+  ±0,02 bei der Menschlichkeit, ±3 bei „ohne Muster“.
+- **Kosten:** ~1 Cent pro bewerteter Antwort (Haiku + Sonnet-Richter), ein Lauf (87) ≈ 1 $; ein ganzes Gespräch ≈ 0,30 $
+  + Richter.
+
+## D45 – Humanizer als Prompt-Regeln: klingt menschlicher, ohne Zusatz-Latenz · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah):** Mila soll menschlicher klingen („Humanizer“). Gewählt: **nur Prompt-Regeln** – ein zweites Modell,
+  das jede Antwort umschreibt, kostete 0,3–0,8 s pro Antwort und bräche die < 2 s. Quelle der Regeln: die Muster des
+  Claude-Skills „humanizer“ (Wikipedia „Signs of AI writing“), auf gesprochenes Deutsch übertragen, plus Tipps aus dem
+  ElevenLabs-Prompting-Guide (kurze Bestätigungen, gesprochene Sprache).
+- **Zusätzlich behoben:** Rückfrage „Was passiert mit meinen Infos?“ → Mila wusste es nicht und wich defensiv aus;
+  jetzt kennt sie den Satz „Notizen + Zusammenfassung gehen ans Investment-Team, das sich innerhalb einer Woche
+  meldet“. Keine erfundene Anrede („Herr Gründer“, kam im Abschluss vor). Abschluss höchstens 60 Wörter (war 90–100).
+  Regel: nie nach etwas fragen, das nebenbei schon gesagt wurde.
+- **Vier Varianten gemessen** (gleicher Datensatz, je 87 Antworten, Phoenix-Experimente):
+
+| Variante | Menschlich (1–5) | ohne KI-Muster | Soll-Verhalten | häufigster Einstieg |
+|---|---|---|---|---|
+| Ausgangslage (alter Prompt) | 3,38 | 20/87 | 82/87 | „Das …“ 44 % |
+| A: Anleitung + Beispiele | **4,07** | **61/87** | 82/87 | „Verstehe“ 34 % |
+| B: A + Verbotsliste | 4,11 | 59/87 | 81/87 | „Okay“ 34 % |
+| C: A, Beispiele aus fremder Branche | 3,95 | 46/87 | 82/87 | „Das“/„Verstehe“ je 18 % |
+| **D: C + Detail ohne Wertung (gewählt)** | **4,13** | **67/87** | **85/87** | „Verstehe“ 51 % (s. u.) |
+- **Gelernt:** (1) Die **Verbotsliste bringt nichts** (B ≈ A, dafür mehr Doppelfragen) – die positive Anleitung macht
+  die Arbeit. (2) **Beispiele werden kopiert:** A's Beispiel „Achtzehn Prozent weniger Abfall, okay.“ stammte aus dem
+  Demo-Gründer und tauchte wörtlich in den Testantworten auf (Test-Leck, A ist dadurch geschönt); „Okay./Verstehe.“
+  im Beispiel → „Verstehe“ eröffnet ein Drittel der Antworten. Darum Beispiele aus fremder Branche (C/D).
+  (3) Ohne Wertungsverbot kommt Lob zurück („das ist Gold wert“).
+- **Ganze Gespräche als Text (`scripts/sim_text.py`, ohne Sprache = ohne Sprecherwechsel-Probleme, 4 Gründer):**
+  In Einzeltests sieht Mila ihre früheren Antworten nicht – im echten Gespräch schon, dort greift „nie zweimal
+  gleich anfangen“: häufigster Einstieg alt 42–57 % → D 10–40 %, gleicher Einstieg direkt hintereinander alt 1–3 → D
+  0–1 pro Gespräch. Der Gesprächs-Richter gibt beiden 2–3/5 „natürlich“ (bei 4 Gesprächen kein messbarer
+  Unterschied). Bei beiden Prompts enthält das gespeicherte Ergebnis 1–3 falsche Angaben → betrifft Analyst/
+  `save_result`, nicht den Sprech-Prompt; eigener nächster Prüfpunkt.
+- **Wichtigster Befund der Gesprächs-Tests (alter Prompt, 3 von 5 Gesprächen, dann Guthaben leer):** Nicht die
+  Wortwahl, sondern der **Sprecherwechsel** ist die größte Schwäche: Mila übernimmt in Pausen **zwischen** den Sätzen
+  einer längeren Antwort (Stimme des Test-Gründers: 0,5–1,2 s Pause zwischen Sätzen). Tobias (ausschweifend):
+  29× unterbrochen (dazu 23 vorbereitete Antworten verworfen), in 320 s nur 1 von 6 Themen gefragt; Lukas 4×, Petra 2×. Lukas: Antwort unterbrochen → Mila klang nach Abschluss →
+  „das war's von meiner Seite“ → Gespräch nach 168 s ohne Markt, Finanzierung, Runde beendet. Latenz dabei gut
+  (Median 1,56–1,71 s). Teils Test-Artefakt (lange TTS-Pausen), aber echte Menschen machen solche Pausen auch.
+  Lösungsideen (Entscheidung Noah): semantische Ende-Erkennung („ist die Antwort inhaltlich fertig?“), bei vollständigem
+  Satz kurz auf bestätigte Stille warten (wie D39, kostet Latenz), oder Deepgram Flux (Turn-Erkennung im Modell).
+
+## D46 – Inhaltliche Ende-Erkennung: Ist der Gründer fertig oder macht er nur eine Pause? · umgesetzt (18.11.2026, V2)
+- **Befund (D45, Gesprächs-Tests):** Mila übernahm in Pausen zwischen den Sätzen einer längeren Antwort.
+- **Lösung (Noahs Wahl):** Endet ein Turn mit vollständigem Satz, prüft parallel zur Antwort ein kleiner
+  Haiku-Aufruf (`app/endcheck.py`, ~0,56 s): „FERTIG oder WEITER?“ (nur Teil der Frage beantwortet, Aufzählung oder
+  Geschichte angefangen …). WEITER → die vorbereitete Antwort wartet wie bei einem unvollständigen Satz auf von
+  Deepgram bestätigte Stille (D35/D39); spricht der Gründer weiter, wird sie ungehört verworfen. Das Ergebnis liegt
+  vor, bevor die Antwort klingen könnte → **bei FERTIG keine Zusatz-Latenz**. Fehler/zu langsam (> 0,4 s Restwartezeit)
+  zählt als FERTIG – die Prüfung blockiert nie. Abschaltbar: `Settings.end_check`.
+- **Gemessen:** Offline 20 Fälle × 3 (`scripts/endcheck_eval.py`): 6/33 fertige Antworten zurückgehalten (langsamer),
+  4/27 Pausen als Ende gewertet (≈ 83 % richtig). Ganze Gespräche (alter Prompt → D + Ende-Erkennung):
+
+| Gründer | Unterbrechungen | Themen gefragt | Antworten < 2 s |
+|---|---|---|---|
+| Tobias (ausschweifend) | 29 → 14 | 1/6 → 3/6 | 90 % → 81 % |
+| Lukas | 4 → 3, Gespräch brach nach 168 s ab → läuft durch | 3/6 → 6/6 | 100 % → 83 % |
+| Petra (knapp) | 2 → 0 | 6/6 → 6/6 | 83 % → 100 % |
+
+- **Kompromiss:** Zurückgehaltene Antworten kommen später (p90 bis 3,5 s bei Lukas) – lieber einmal später als dem
+  Gründer ins Wort fallen. Tobias bleibt schwer (redet ohne Ende weiter). Offen: Das gespeicherte Ergebnis übernimmt
+  Hörfehler der Spracherkennung („CIO“ statt CEO, „Shared Point“ statt Chargepoint) → nächster Prüfpunkt.
+
+## D47 – Milas Orb (ElevenLabs UI) als React-Insel · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah):** ein „Agent-Orb“ für die sprechende Assistentin; Wahl: Frontend auf React, um den ElevenLabs-Orb
+  (React + three.js, MIT) zu nutzen.
+- **Umsetzung, Schritt 1:** Der Orb läuft als kleine React-Insel in der bestehenden Seite (`web/` → Vite-Build →
+  `static/orb/orb.js`, 1,1 MB, einmal gebaut; Mac braucht kein Node). Quelle unverändert aus `elevenlabs/ui`
+  übernommen (Lizenz in `web/`), nur die Rausch-Textur liegt lokal (`static/orb/`, kein Abruf von ElevenLabs-Servern).
+  `app.js` meldet den Zustand (hört zu / denkt / spricht) per Event und die echte Lautstärke (Mikrofon, Milas Stimme)
+  über `window.orbLevels` aus den vorhandenen Analysern (D43). Bei „Bewegung reduzieren“ bleibt die Welle.
+- **Warum nicht gleich alles auf React:** Das Design kommt als Nächstes aus Figma – die alte Oberfläche erst nach React
+  zu übertragen und dann neu zu gestalten wäre doppelte Arbeit. Der komplette Umbau folgt mit dem Figma-Entwurf.
+- **Gemessen (Browser-Test, Grafik ohne Grafikkarte = schlechtester Fall):** Antworten 1,68 / 1,60 / 2,06 s (2,06 s:
+  Claude langsam, 1,13 s); Pause erkennen 0,59–0,71 s (D43 ohne Orb 0,51–0,59 s).
+
+## D48 – Neue Oberfläche in React: hell, ruhig, Orb als Mittelpunkt (hark-inspiriert) · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah):** Oberfläche im Stil von hark.com, als Orb der beUI „Voice Orb“, komplett auf React; hell gewählt.
+- **Analyse statt Kopie** (`docs/UX_INSPIRATION_HARK.md`): aus den öffentlichen CSS/JS-Dateien gelesen – eine einzige
+  Bewegungskurve `cubic-bezier(.24,.42,.42,.92)` mit 0,24 s, nur opacity/transform/Farben, Federn für Klicks
+  (500/25), neutrale Fast-Schwarz/Fast-Weiß-Töne + ein Akzent, Grotesk + Serife für Akzente, große Radien, ruhiger
+  Ambient-Hintergrund, schwebender Hauptknopf. Übernommen werden **Prinzipien**, keine Schriften, Farben, Texte oder
+  Code von Hark (deren Schrift ist kommerziell → frei: Inter Tight + Instrument Serif; Akzent Mila-Grün `#2f6b5a`).
+- **Aufbau:** `web/` (Vite + React + Tailwind v4 + motion) → `npm run build` → `static/ui/ui.js` + `ui.css` (440 KB,
+  im Git, der Mac braucht kein Node). `engine.ts` = die Gesprächslogik aus dem alten `app.js` 1:1 (Mikrofon,
+  WebSocket, Wiedergabe, Analyser, Versionsprüfung); React zeigt nur an. Alle Kennungen der Browser-Tests bleiben
+  (`#call`, `#status-text`, `.topic`, `.msg`, `.result`, `.call-item`, `.lat-card` …).
+- **Orb:** beUI Voice Orb (MIT, eigener WebGL-Shader, kein three.js) ersetzt den ElevenLabs-Orb (D47) – kleiner, wärmer,
+  passt zum hellen Design; Aktivität = echte Lautstärke (Milas Stimme bzw. Mikrofon), „denkt nach“ = leichtes Pulsieren.
+- **Ansicht:** Start = Orb + große Serifen-Zeile + Einstellungen als Chips; im Gespräch: Orb kleiner, „Mila *hört zu*“,
+  letzter Satz als Untertitel, Themen als Pillen, Transkript darunter, schwebender Knopf. Dunkelmodus folgt dem System.
+  Keine Hintergrund-Unschärfe (D43).
+- **Gemessen:** Browser-Gespräch end-to-end (Transkript, Themen, Stopp → Ergebnis, Verlauf) ok; Antworten 2,05 / 1,69 /
+  1,63 s (Pause erkennen 0,60–0,71 s, wie mit dem alten Orb). Seite scrollt nie. `ui_screens.py` spielt ein Gespräch
+  jetzt über `window.__mila.inject` (gleicher Weg wie Server-Ereignisse) und zeigt standardmäßig das helle Design.
+
+## D49 – Mehr Platz fürs Gespräch, Animationen mit Motion · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah, Mac-Test):** Im Gespräch war das Transkript nur ein kleines Fenster unten; Themen in **eine** Zeile,
+  kleiner; moderne Animationen mit Motion.
+- **Umsetzung:** Beim Start fliegt der Orb per Layout-Animation aus der Bildmitte in eine kompakte Zeile („Orb + Mila
+  *hört zu*“); der Untertitel entfällt (stand doppelt im Transkript). Themen = eine Zeile kleiner Pillen, seitlich
+  scrollbar mit ausgeblendeten Rändern, Zähler „2/6 geklärt“ rollt. Animationen: Statuswort gleitet beim Wechsel,
+  Sprechblasen federn von ihrer Seite herein, Themen-Symbol springt bei Statuswechsel, Ergebnis-Felder und
+  Verlaufsliste erscheinen gestaffelt, Hauptknopf passt seine Breite weich an und reagiert auf Hover/Druck.
+  Federn: knackig 500/25 (Klicks), weich 260/30 (Bewegungen). Nur transform/opacity.
+- **Gemessen:** Browser-Gespräch 1,73 / 1,68 / 1,76 s (Pause erkennen 0,61–0,76 s) – keine Verlangsamung.
+
+## D50 – Echter Humanizer-Skill installiert, Richter v3, erneut gemessen · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah):** den echten Skill installieren und neu bewerten. Installiert: `blader/humanizer` 4.0.0 (MIT) in
+  `~/.claude/skills/humanizer` (in Claude Code als `/humanizer` nutzbar). Er kennt 26 Muster in 6 Gruppen; Kernsatz:
+  „Jeder Satz muss etwas bringen, das der Leser noch nicht hatte.“
+- **Richter v3:** statt meiner 10 selbst formulierten Muster die **14 Skill-Muster, die zu gesprochener Sprache passen**
+  (§1 nicht X sondern Y, §2 Schlusssatz, §4 Anlauf, §5 gegen niemand, §6 Dreier, §9 Absicherungen, §11 Schriftsprache,
+  §12 KI-Wörter, §13/16 Aufblasen, §14 vage, §22 Chatbot-Reste, §23 Wissensgrenzen, §25 Meta, §26 Nacherzählen);
+  Formatierungs-Muster (Fett, Überschriften, Anführungszeichen) entfallen beim Sprechen. Strenger als v2.
+- **Gemessen (je 87 Antworten, Richter v3):**
+
+| Prompt | Menschlich (1–5) | ohne KI-Muster | Soll-Verhalten | häufigster Einstieg |
+|---|---|---|---|---|
+| alt (vor V2) | 3,18 | 8/87 | 80/87 | – |
+| **D (aktuell, behalten)** | **3,87** | **54/87** | **82/87** | „Verstehe“ 51 % |
+| E: Skill-Prinzip „nur Neues“, Reaktion optional | 3,83 | 35/87 | 80/87 | „Danke“/„Das“ je 21 % |
+
+- **Gelernt:** Das Skill-Prinzip wörtlich umgesetzt (keine Reaktion nötig, Detail nur in der Frage) schadet beim
+  Sprechen: Ohne Anleitung zur Reaktion fällt Haiku in „Danke, das …“ zurück (Chatbot-Reste 16, Aufblasen 13).
+  Eine kurze, konkrete Reaktion ohne Wertung (D) klingt menschlicher. D bleibt; E verworfen.
+- **Offen:** „Verstehe“ als häufigster Einstieg in Einzeltests (im echten Gespräch abwechslungsreicher, D45);
+  Kalibrierung des Richters mit ~20 Bewertungen von Noah.
+
+## D51 – Neue Standardstimme: Maya (ElevenLabs) · umgesetzt (18.11.2026, V2)
+- **Wunsch (Noah, jetzt mit ElevenLabs-Abo):** Stimme „Maya“ (`MGG5Irb57ATHvyIeTEYo`) verwenden.
+- **Umsetzung:** neue Auswahl „Maya · ElevenLabs“ in den Einstellungen und **Standard** für neue Installationen;
+  „Bella · ElevenLabs“ und Deepgram bleiben wählbar. Der gespeicherte Wert `elevenlabs` bedeutet weiter Bella, damit
+  alte Einstellungen und Gespräche ihre Stimme behalten. Modell unverändert `eleven_v4_turbo`; Ersatz bei Ausfall
+  weiterhin Deepgram (D24). Auf dem PC ist Maya jetzt eingestellt.
+- **Gemessen:** erster Ton 0,72 s bei kalter Verbindung, 0,14 s warm (die App wärmt die Verbindung vor, während Claude
+  denkt). Browser-Gespräch mit Maya: 1,69 / 1,65 / 1,59 s (Stimme 0,14–0,17 s). 1 neuer Test (88).
+
+## D52 – Deployment auf Cloudflare Containers, Verlauf in D1 · vorbereitet (22.11.2026, V2)
+- **Wunsch (Noah):** die App öffentlich erreichbar machen, auf Cloudflare (gegenüber Fly.io bewusst gewählt: mehr
+  zu lernen – Container, Worker, Durable Objects, D1, zustandsloses Design).
+- **Aufbau:** Worker (`cloudflare/src/index.ts`) → **ein** Durable Object `MilaContainer` (fester Name
+  `mila-weur`, Ortshinweis Westeuropa) → startet unseren Docker-Container (`Dockerfile`, Python 3.13 slim,
+  uvicorn auf Port 8080) und leitet alle Anfragen inkl. Gesprächs-WebSocket weiter. Keys kommen als Cloudflare-Secrets
+  und werden beim Start als Umgebungsvariablen in den Container gegeben. Instanz `standard-1` (½ vCPU, 4 GiB) –
+  `lite` (1/16 vCPU) würde jede Antwort bremsen. 10 min ohne Anfrage → Container schläft (kostet nichts).
+- **Warum D1:** die Platte des Containers ist flüchtig („fresh disk“ nach jedem Schlafen), die SQLite-Datei wäre weg.
+  D1 ist SQLite bei Cloudflare – gleiches SQL. `storage.py` schickt alle Statements über `_run()` entweder an die
+  Datei (Standard, PC/Mac) oder per REST an D1 (`STORAGE_BACKEND=d1`, `app/d1.py`, nur Standardbibliothek).
+- **Kompromisse:** Nachrichten finden ihren Call per `(SELECT MAX(id) FROM calls)` in derselben Transaktion → ein
+  Request statt zwei. Lesen wird bei 429/5xx bis zu 3× wiederholt, Schreiben nicht (sonst Gefahr doppelter Calls)
+  → JSON-Notkopie wie D26 (im Container flüchtig). Löschen löscht Nachrichten ausdrücklich (nicht nur per CASCADE).
+- **Tests:** alle Speicher-Tests laufen doppelt (SQLite + gefälschtes D1, `tests/fake_d1.py`); `scripts/d1_smoke.py`
+  prüft einmal das echte D1. Produktions-Image ohne Testpakete (`requirements-dev.txt`).
+
+## D53 – Passwort, Kostenbremsen, Health-Check · umgesetzt (22.11.2026, V2)
+- **Problem:** öffentlich erreichbar heisst: jeder mit dem Link könnte Gespräche starten (Kosten ~0,30 $ pro Call)
+  und den Verlauf mit Gründerdaten lesen.
+- **Passwort (Noahs Wahl: ein gemeinsames Passwort):** `app/auth.py`, nur aktiv wenn `APP_PASSWORD` gesetzt ist
+  (PC/Mac unverändert). Login-Seite → Cookie `mila_session` = Ablaufzeit + HMAC-Signatur (Secret `SESSION_SECRET`,
+  Passwort-Hash eingemischt: neues Passwort meldet alle ab), HttpOnly, SameSite=Lax, Secure hinter https, 7 Tage.
+  Middleware schützt alles ausser `/login` und `/health`; der WebSocket prüft Cookie **und** Origin (gegen
+  Cross-Site-WebSocket-Hijacking). 5 Fehlversuche pro IP in 15 min → gesperrt.
+- **Kostenbremsen (`app/limits.py`):** `MAX_CONCURRENT_CALLS` (Cloud 1), `DAILY_BUDGET_USD` (Cloud 3 $, rollende
+  24 h über `julianday()`, damit Zeitzonen korrekt verglichen werden; bei Datenbankfehler wird der Call abgelehnt =
+  „fail closed“), `MAX_CALL_MINUTES` (15, Sicherheitsnetz). Ablehnung erscheint als normale Fehlermeldung im Browser.
+- **`/health`:** der Durable Object fragt ihn nach dem Start ab und schickt erst dann echte Anfragen.
+- **Tests:** 17 neue (`tests/test_deploy_guards.py`), insgesamt 115 + 1 übersprungen.
+
+## D54 – Live auf Render Free statt Cloudflare Containers · umgesetzt (22.11.2026, V2)
+- **Problem:** Cloudflare Containers brauchen Workers Paid (5 $/Monat); Noah wollte gratis bleiben.
+- **Entscheid:** dasselbe Image läuft auf **Render Free** (Frankfurt, ~0,1 CPU, 512 MB), D1 bleibt die Datenbank
+  (REST-Client aus D52 geht von jedem Host aus). Image liegt **privat auf Docker Hub** (`noahml/mila:<version>`),
+  Render holt es mit einem Read-only-Token. Versionstag = App-Version → Rollback = alten Tag wieder eintragen.
+  `cloudflare/` bleibt als Weg für später (IDs eingetragen).
+- **Vorher gemessen:** Free-Tier lokal simuliert (`docker run --cpus=0.1 --memory=512m`): 1,61–1,99 s,
+  CPU max 7 % (Limit 10 %), RAM max 121 MiB. Auf Render mit Browser-Test (`MILA_URL`, Passwort aus `.env`):
+  1,58 / 1,69 / 2,73 s (Ausreisser = Claude selbst), Pause 0,65–0,73 s wie lokal → Hosting kostet keine Zeit.
+  iPhone-Call: Pause 1,76 s via `finalize` → echtes Mikrofon/Raum, nicht das Hosting (wie D37).
+- **Sicherheit geprüft:** Render steht hinter Cloudflare; selbst gesetztes `CF-Connecting-IP` → 403 (Fehler 1000),
+  gefälschtes `X-Forwarded-For` ändert die geloggte IP nicht → Login-Sperre nicht umgehbar.
+- **Kompromisse:** schläft nach 15 min ohne Besuch, Aufwachen ~1 min (vor einer Demo Seite früh öffnen);
+  Fehlversuch-Zähler nur im Speicher (nach Neustart wieder 0).
+- **Orb:** Pixeldichte-Grenze 2 → 3 (`renderer.ts`), auf dem iPhone (3×) war der Orb mit ⅔ Auflösung gezeichnet.

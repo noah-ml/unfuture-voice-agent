@@ -781,3 +781,19 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   „fail closed“), `MAX_CALL_MINUTES` (15, Sicherheitsnetz). Ablehnung erscheint als normale Fehlermeldung im Browser.
 - **`/health`:** der Durable Object fragt ihn nach dem Start ab und schickt erst dann echte Anfragen.
 - **Tests:** 17 neue (`tests/test_deploy_guards.py`), insgesamt 115 + 1 übersprungen.
+
+## D54 – Live auf Render Free statt Cloudflare Containers · umgesetzt (22.11.2026, V2)
+- **Problem:** Cloudflare Containers brauchen Workers Paid (5 $/Monat); Noah wollte gratis bleiben.
+- **Entscheid:** dasselbe Image läuft auf **Render Free** (Frankfurt, ~0,1 CPU, 512 MB), D1 bleibt die Datenbank
+  (REST-Client aus D52 geht von jedem Host aus). Image liegt **privat auf Docker Hub** (`noahml/mila:<version>`),
+  Render holt es mit einem Read-only-Token. Versionstag = App-Version → Rollback = alten Tag wieder eintragen.
+  `cloudflare/` bleibt als Weg für später (IDs eingetragen).
+- **Vorher gemessen:** Free-Tier lokal simuliert (`docker run --cpus=0.1 --memory=512m`): 1,61–1,99 s,
+  CPU max 7 % (Limit 10 %), RAM max 121 MiB. Auf Render mit Browser-Test (`MILA_URL`, Passwort aus `.env`):
+  1,58 / 1,69 / 2,73 s (Ausreisser = Claude selbst), Pause 0,65–0,73 s wie lokal → Hosting kostet keine Zeit.
+  iPhone-Call: Pause 1,76 s via `finalize` → echtes Mikrofon/Raum, nicht das Hosting (wie D37).
+- **Sicherheit geprüft:** Render steht hinter Cloudflare; selbst gesetztes `CF-Connecting-IP` → 403 (Fehler 1000),
+  gefälschtes `X-Forwarded-For` ändert die geloggte IP nicht → Login-Sperre nicht umgehbar.
+- **Kompromisse:** schläft nach 15 min ohne Besuch, Aufwachen ~1 min (vor einer Demo Seite früh öffnen);
+  Fehlversuch-Zähler nur im Speicher (nach Neustart wieder 0).
+- **Orb:** Pixeldichte-Grenze 2 → 3 (`renderer.ts`), auf dem iPhone (3×) war der Orb mit ⅔ Auflösung gezeichnet.

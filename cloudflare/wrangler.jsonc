@@ -22,8 +22,8 @@
   "vars": {
     "REGION_HINT": "weur",               // weur = Western Europe; try "enam" (US east) to compare latency
     "STORAGE_BACKEND": "d1",
-    "D1_ACCOUNT_ID": "",                 // fill in: npx wrangler whoami
-    "D1_DATABASE_ID": "",                // fill in: output of  npx wrangler d1 create mila-calls --jurisdiction eu
+    "D1_ACCOUNT_ID": "94c7d567be0c788b685f2c23b5fb80bf", // from: npx wrangler whoami
+    "D1_DATABASE_ID": "39a2a768-2fe7-4954-9808-5ee4b566bcf8", // from: npx wrangler d1 create mila-calls --jurisdiction eu
     "MAX_CONCURRENT_CALLS": "1",
     "DAILY_BUDGET_USD": "3",
     "MAX_CALL_MINUTES": "15"

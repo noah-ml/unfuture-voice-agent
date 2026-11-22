@@ -30,6 +30,8 @@ PATIENCE = {
     "normal":  {"endpointing_ms": 300, "utterance_end_ms": 1000, "finalize_gap_s": 0.7, "unfinished_silence_s": 1.5},
     "patient": {"endpointing_ms": 600, "utterance_end_ms": 1500, "finalize_gap_s": 0.8, "unfinished_silence_s": 2.0},
 }
+# ElevenLabs voices to choose from (D51): "elevenlabs" stays Bella so older stored settings keep their voice
+ELEVENLABS_VOICES = {"maya": "MGG5Irb57ATHvyIeTEYo", "elevenlabs": "hpp4J3VqNfWAUOO0d1Us"}
 DEEPGRAM_VOICE = {"de": "aura-2-elara-de", "en": "aura-2-thalia-en"}   # voice of the Deepgram option / fallback
 MAX_TOPICS = 10
 
@@ -51,7 +53,7 @@ class UserSettings(BaseModel):
     agent_name: str = Field(default="Mila", min_length=1, max_length=20)
     address: Literal["sie", "du"] = "sie"
     language: Literal["de", "en"] = "de"
-    voice: Literal["elevenlabs", "deepgram"] = "elevenlabs"
+    voice: Literal["maya", "elevenlabs", "deepgram"] = "maya"
     patience: Literal["fast", "normal", "patient"] = "fast"   # "zügig" is the standard since D38
     topics: list[TopicSetting] = Field(default_factory=_standard_topics, max_length=MAX_TOPICS)
 
@@ -88,7 +90,8 @@ def for_call(user: UserSettings) -> Settings:
         address=user.address,
         topics=[{"id": t.id, "title": t.title, "goal": t.goal} for t in user.topics if t.enabled],
         patience=user.patience,
-        tts_provider=os.environ.get("TTS_PROVIDER") or user.voice,
+        tts_provider=os.environ.get("TTS_PROVIDER") or ("elevenlabs" if user.voice in ELEVENLABS_VOICES else user.voice),
+        elevenlabs_voice=ELEVENLABS_VOICES.get(user.voice, ELEVENLABS_VOICES["elevenlabs"]),
         deepgram_voice=DEEPGRAM_VOICE[user.language],
         **PATIENCE[user.patience],
     )

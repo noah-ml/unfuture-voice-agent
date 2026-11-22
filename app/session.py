@@ -9,6 +9,7 @@ import contextlib
 import json
 import logging
 import time
+import uuid
 from collections import deque
 from dataclasses import asdict
 from datetime import datetime
@@ -17,7 +18,9 @@ import aiohttp
 from anthropic import AsyncAnthropic
 from fastapi import WebSocket
 
+from . import tracing
 from .analyst import analyze, save_result
+from .endcheck import founder_done
 from .config import APP_VERSION, MIC_SAMPLE_RATE, Settings
 from .interview import Interview, topics_from
 from .llm import stream_sentences
@@ -31,6 +34,7 @@ log = logging.getLogger("call")
 
 BARGE_IN_WORDS = 2       # founder must say at least this many words to interrupt the agent while it speaks
 WATCHDOG_SILENCE_S = 2.0 # founder spoke last, nobody answers, this much silence -> answer anyway (never stall)
+END_CHECK_WAIT_S = 0.4   # first sound ready, end check still running: wait at most this long for it (D46)
 HOLD_CONFIRM_MAX_S = 1.2 # held answer: wait at most this much longer for Deepgram to confirm the silence (D39)
 # Sentence without . ? ! -> the founder may be thinking: the answer is prepared at once but speaks only after
 # Settings.unfinished_silence_s of silence ("Geduld", 1-2 s, D35). The watchdog uses the same time if no end signal comes.
@@ -86,6 +90,8 @@ class CallSession:
         self.latencies: list[dict] = []
         self.usage = UsageMeter()          # tokens, audio seconds, characters -> cost of this call (D32)
         self.started_at = _now()
+        # Phoenix groups all spans of this call under this id (only used when tracing is on, D44)
+        self.trace_session = f"call-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
         self.send_lock = asyncio.Lock()
         self.reply_task: asyncio.Task | None = None
         self.warm_task: asyncio.Task | None = None
@@ -107,6 +113,10 @@ class CallSession:
 
     # ---------- lifecycle ----------
     async def run(self):
+        with tracing.call_session(self.trace_session):   # tasks started inside inherit the session
+            await self._run()
+
+    async def _run(self):
         await self.ws.accept()
         # outdated page -> it reloads itself; the active voice is shown in the footer
         await self._send({"type": "hello", "version": APP_VERSION, "voice": self.tts.label})
@@ -229,6 +239,9 @@ class CallSession:
         await self._send({"type": "user_interim", "text": ev.text})
         log.info("founder: %s%s%s", ev.text, "  [continued - same message]" if merged else "",
                  "" if ev.complete else "  [unfinished - answer prepared, held]")
+        if ev.complete and self.s.end_check:   # D46: done in content, or just a pause between sentences?
+            question = next((m["content"] for m in reversed(self.messages) if m["role"] == "assistant"), "")
+            metrics["end_check"] = asyncio.create_task(founder_done(self.claude, question, self.messages[-1]["content"]))
         self.reply_task = asyncio.create_task(self._reply(metrics))
 
     def _should_finalize(self) -> bool:
@@ -264,14 +277,20 @@ class CallSession:
 
     # ---------- reply: brain -> mouth (fast path) ----------
     async def _reply(self, metrics: dict):
+        with tracing.span("turn", input=self.messages[-1]["content"], **{
+                "turn.number": self.turn_no, "turn.via": metrics.get("via"),
+                "interview.current_topic": self.interview.current_topic or "none"}):
+            await self._reply_traced(metrics)
+
+    async def _reply_traced(self, metrics: dict):
         self.reply_audio_started = False
         self.reply_metrics = metrics
         await self._status("thinking")
         closing = self.interview.should_close(self.turn_no)
+        tracing.annotate(**{"turn.closing": closing})
         if closing and self.result_task is None:
             # Goodbye takes ~10 s to speak; the result (~7 s) is built in parallel, so nobody waits at the end.
-            self.result_task = asyncio.create_task(
-                save_result(self.claude, self.s, self.interview, list(self.messages), self.usage))
+            self.result_task = asyncio.create_task(self._save_result())
         prompt = system_prompt(self.s, self.interview.briefing(self.turn_no))
         sentences = stream_sentences(self.claude, self.s, prompt, list(self.messages), metrics,
                                      on_usage=lambda model, u: self.usage.add_claude("reply", model, u))
@@ -312,6 +331,7 @@ class CallSession:
                 await self._status("listening")
         finally:
             producer.cancel()
+            tracing.annotate(output=" ".join(spoken), **{"reply.sentences_spoken": len(spoken)})
             if spoken:  # keep what was actually said in the history, also when interrupted
                 self._add_message("assistant", " ".join(spoken))
                 self._schedule_analysis()
@@ -375,10 +395,20 @@ class CallSession:
         clock the founder may already be talking again without us knowing. The answer is released only when
         Deepgram itself has processed `hold_s` of audio after the last word without a new one (confirmed
         silence). If its results stall, it is released at the latest HOLD_CONFIRM_MAX_S later (never hang)."""
+        start = time.perf_counter()
+        check = m.pop("end_check", None)
+        if check is not None:   # D46: the founder may only pause between sentences
+            try:
+                done = await asyncio.wait_for(asyncio.shield(check), END_CHECK_WAIT_S)
+            except asyncio.TimeoutError:
+                done = True
+            tracing.annotate(**{"turn.end_check": "done" if done else "continues"})
+            if not done:
+                log.info("end check: founder probably continues - holding the answer")
+                m["hold_s"] = max(m.get("hold_s", 0.0), self.s.unfinished_silence_s)
         hold = m.get("hold_s", 0.0)
         if not hold:
             return
-        start = time.perf_counter()
         quiet_from = m["speech_end"] + hold                      # silence by the clock
         give_up = quiet_from + HOLD_CONFIRM_MAX_S                # Deepgram never confirmed: answer anyway
         while True:
@@ -409,6 +439,8 @@ class CallSession:
             "turn_end_via": m.get("via", ""),
         }
         self.latencies.append({k: v for k, v in report.items() if k != "type"})
+        tracing.annotate(**{f"latency.{k}": v for k, v in report.items()
+                            if k in ("total", "endpointing", "llm", "llm_first_token", "tts", "held")})
         log.info("latency turn %d: total %.2fs (pause %.2f via %s, claude %.2f [first token %.2f], voice %.2f, "
                  "held %.2f, warm %s)", self.turn_no, report["total"], report["endpointing"], report["turn_end_via"],
                  report["llm"], report["llm_first_token"], report["tts"], report["held"], report["warm_ready"])
@@ -428,7 +460,9 @@ class CallSession:
             snapshot = list(self.messages)
             agent_turns = sum(1 for m in snapshot if m["role"] == "assistant")
             try:
-                update = await analyze(self.claude, self.s, self.interview, snapshot, self.usage)
+                with tracing.span("analyst", input=f"{agent_turns} agent turns"):
+                    update = await analyze(self.claude, self.s, self.interview, snapshot, self.usage)
+                    tracing.annotate(output=json.dumps(update, ensure_ascii=False) if update else "")
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -467,8 +501,7 @@ class CallSession:
         await self._status("saving")
         result = None
         if self.turn_no > 0:
-            task = self.result_task or asyncio.create_task(
-                save_result(self.claude, self.s, self.interview, list(self.messages), self.usage))
+            task = self.result_task or asyncio.create_task(self._save_result())
             try:
                 result = await asyncio.wait_for(task, timeout=30)
             except Exception:
@@ -490,6 +523,12 @@ class CallSession:
         await self._send({"type": "result", "result": result, "call_id": call_id, "cost": record["usage"]["cost_usd"],
                           **self.interview.snapshot()})
         log.info("cost: %s", record["usage"]["cost_usd"])
+
+    async def _save_result(self):
+        with tracing.span("save_result", kind="tool", input=f"{len(self.messages)} messages"):
+            result = await save_result(self.claude, self.s, self.interview, list(self.messages), self.usage)
+            tracing.annotate(output=json.dumps(result, ensure_ascii=False) if result else "")
+            return result
 
     def _usage_summary(self) -> dict:
         self.usage.stt_seconds = self.clock.samples / MIC_SAMPLE_RATE   # all microphone audio sent to Deepgram

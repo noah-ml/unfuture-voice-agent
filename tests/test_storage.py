@@ -3,14 +3,23 @@ import sqlite3
 
 import pytest
 
-from app import storage
+from app import d1, storage
+from fake_d1 import use_fake_d1
 
 
-@pytest.fixture(autouse=True)
-def temp_storage(tmp_path, monkeypatch):
-    """Every test gets its own empty database and JSON folder."""
+@pytest.fixture(autouse=True, params=["sqlite", "d1"])
+def temp_storage(tmp_path, monkeypatch, request):
+    """Every test gets its own empty database and JSON folder - and runs twice: SQLite file and D1 (faked, D52)."""
+    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
     monkeypatch.setattr(storage, "DB_PATH", tmp_path / "calls.db")
     monkeypatch.setattr(storage, "CALLS_DIR", tmp_path / "calls")
+    if request.param == "d1":
+        return use_fake_d1(monkeypatch, tmp_path)
+    return None
+
+
+def count(table):
+    return storage._run([(f"SELECT COUNT(*) AS n FROM {table}", ())])[0]["rows"][0]["n"]
 
 
 def record(started="2026-11-14T17:09:30+01:00", startup="Greenloop", result=True):
@@ -63,8 +72,7 @@ def test_delete_removes_call_and_its_messages():
     assert storage.delete_call(call_id)
     assert storage.get_call(call_id) is None
     assert not storage.delete_call(call_id)
-    with sqlite3.connect(storage.DB_PATH) as con:
-        assert con.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
+    assert count("messages") == 0
 
 
 def test_json_calls_are_imported_once_and_moved():
@@ -78,19 +86,27 @@ def test_json_calls_are_imported_once_and_moved():
     assert len(storage.list_calls()) == 1
 
 
-def test_database_failure_falls_back_to_json_and_is_imported_later(monkeypatch):
-    def broken_insert(con, rec):
-        raise sqlite3.OperationalError("disk I/O error")
-    real_insert = storage._insert
-    monkeypatch.setattr(storage, "_insert", broken_insert)
+def test_database_failure_falls_back_to_json_and_is_imported_later(monkeypatch, temp_storage):
+    real = storage._insert_statements
+    if temp_storage is None:                                     # SQLite: the disk fails
+        def broken(rec):
+            raise sqlite3.OperationalError("disk I/O error")
+        monkeypatch.setattr(storage, "_insert_statements", broken)
+    else:                                                        # D1: Cloudflare answers 500
+        storage.list_calls()                                     # (tables exist already)
+        temp_storage.fail_next = [500]
     assert storage.save_call(record()) is None                   # call is not lost ...
     assert len(list(storage.CALLS_DIR.glob("*.json"))) == 1      # ... it is a JSON file now
-    monkeypatch.setattr(storage, "_insert", real_insert)
+    monkeypatch.setattr(storage, "_insert_statements", real)
     assert storage.import_json_calls() == 1                      # next server start picks it up
     assert storage.list_calls()[0]["startup"] == "Greenloop"
 
 
-def test_clean_history_keeps_the_newest_and_backs_up_first(tmp_path):
+def test_clean_history_keeps_the_newest_and_backs_up_first(tmp_path, temp_storage):
+    if temp_storage is not None:
+        with pytest.raises(RuntimeError, match="wrangler d1 export"):   # D1 has its own export command
+            storage.backup(tmp_path / "x.db")
+        return
     for hour in ("10", "11", "12"):
         storage.save_call(record(started=f"2026-11-14T{hour}:09:30+01:00", startup=f"S{hour}"))
     copy = storage.backup(tmp_path / "backups" / "copy.db")
@@ -98,3 +114,29 @@ def test_clean_history_keeps_the_newest_and_backs_up_first(tmp_path):
     assert [c["startup"] for c in storage.list_calls()] == ["S12"]
     with sqlite3.connect(copy) as con:                       # the backup still has all three
         assert con.execute("SELECT COUNT(*) FROM calls").fetchone()[0] == 3
+
+
+def test_cost_since_sums_calls_across_time_zones():
+    def costed(started, cost):
+        rec = record(started=started)
+        rec["usage"] = {"cost_usd": {"total": cost}}
+        return rec
+    storage.save_call(costed("2026-11-22T00:30:00+01:00", 0.25))   # = 21.11. 23:30 UTC -> before
+    storage.save_call(costed("2026-11-22T01:30:00+01:00", 0.30))   # = 22.11. 00:30 UTC -> counts
+    storage.save_call(costed("2026-11-22T09:00:00+00:00", 0.20))   # counts
+    assert storage.cost_since("2026-11-22T00:00:00+00:00") == pytest.approx(0.50)
+    assert storage.cost_since("2026-11-23T00:00:00+00:00") == 0
+
+
+def test_d1_reads_are_retried_but_writes_are_not(temp_storage):
+    if temp_storage is None:
+        pytest.skip("D1 only")
+    storage.list_calls()                                  # tables exist
+    temp_storage.fail_next = [500, 503]                   # two outages, third try works
+    assert storage.list_calls() == []
+    temp_storage.fail_next = [500]                        # a write gets one try: a retry could store it twice
+    with pytest.raises(d1.D1Error):
+        storage.save_settings({"x": 1})
+    temp_storage.fail_next = [400]                        # 400 = our SQL is wrong: retrying would not help
+    with pytest.raises(d1.D1Error, match="HTTP 400"):
+        storage.list_calls()

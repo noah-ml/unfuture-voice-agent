@@ -1,0 +1,31 @@
+// Cloudflare configuration for Mila (D52). Run every wrangler command INSIDE this folder:  cd cloudflare
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mila",                         // -> https://mila.<your-subdomain>.workers.dev
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-22",
+  "observability": { "enabled": true },   // logs of Worker + container in the Cloudflare dashboard
+
+  // The container: built from the Dockerfile one folder up, started by the Durable Object below.
+  "containers": [
+    {
+      "class_name": "MilaContainer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "../Dockerfile", "build_context": ".." } }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "MILA", "class_name": "MilaContainer" }] },
+  "exports": { "MilaContainer": { "type": "durable-object", "storage": "sqlite" } },
+
+  // Plain settings (not secret). Secrets are set with:  npx wrangler secret put NAME
+  //   ANTHROPIC_API_KEY, DEEPGRAM_API_KEY, ELEVENLABS_API_KEY, APP_PASSWORD, SESSION_SECRET, D1_API_TOKEN
+  "vars": {
+    "REGION_HINT": "weur",               // weur = Western Europe; try "enam" (US east) to compare latency
+    "STORAGE_BACKEND": "d1",
+    "D1_ACCOUNT_ID": "",                 // fill in: npx wrangler whoami
+    "D1_DATABASE_ID": "",                // fill in: output of  npx wrangler d1 create mila-calls --jurisdiction eu
+    "MAX_CONCURRENT_CALLS": "1",
+    "DAILY_BUDGET_USD": "3",
+    "MAX_CALL_MINUTES": "15"
+  }
+}

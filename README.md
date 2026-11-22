@@ -30,7 +30,7 @@ für die Stimme) und rechnet die Kosten aus – sichtbar auf der Ergebnis-Karte 
 1. Python 3.10+ und die Abhängigkeiten:
    ```
    python -m venv .venv
-   .venv\Scripts\python -m pip install -r requirements.txt
+   .venv\Scripts\python -m pip install -r requirements-dev.txt
    ```
 2. `.env.example` nach `.env` kopieren und die Keys eintragen (Anthropic, Deepgram, optional ElevenLabs).
 3. `start.bat` doppelklicken – oder:

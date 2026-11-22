@@ -8,6 +8,9 @@ Run (server must be running):  .venv\\Scripts\\python scripts\\browser_test.py [
   --english           English founder (script + voice) and the setting language=en for this run
   --settings JSON     override settings for this run, e.g. --settings "{\\"address\\": \\"du\\"}"
 Changed settings are restored afterwards.
+
+Against a deployed copy (D54):  MILA_URL=https://mila-65fd.onrender.com  plus MILA_TEST_PASSWORD in .env
+(never on the command line: it would land in the shell history). --settings works only locally.
 """
 import argparse
 import asyncio
@@ -28,6 +31,7 @@ OUT = ROOT / "scripts" / "results" / "browser"
 load_dotenv(ROOT / ".env")
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 PORT = 9333
+BASE = os.environ.get("MILA_URL", "http://127.0.0.1:8000").rstrip("/")
 RATE = 16000
 # (silence before, founder line) - the third answer is deliberately vague
 SCRIPT = [
@@ -137,9 +141,9 @@ async def use_settings(http, overrides: dict) -> dict | None:
     """Saves the overrides on the server for this run; returns the previous settings (to restore) or None."""
     if not overrides:
         return None
-    async with http.get("http://127.0.0.1:8000/api/settings") as r:
+    async with http.get(f"{BASE}/api/settings") as r:
         before = (await r.json())["settings"]
-    async with http.put("http://127.0.0.1:8000/api/settings", json={**before, **overrides}) as r:
+    async with http.put(f"{BASE}/api/settings", json={**before, **overrides}) as r:
         r.raise_for_status()
         print("Settings for this run:", json.dumps((await r.json())["settings"], ensure_ascii=False)[:300])
     return before
@@ -165,12 +169,12 @@ async def main():
             CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profile}", *mic,
             "--autoplay-policy=no-user-gesture-required", "--window-size=1280,900",
             *os.environ.get("CHROME_FLAGS", "").split(),   # e.g. CHROME_FLAGS=--force-prefers-reduced-motion (no wave)
-            "http://127.0.0.1:8000/"])
+            f"{BASE}/"])
         try:
             for _ in range(40):
                 try:
                     async with http.get(f"http://127.0.0.1:{PORT}/json/list") as r:
-                        targets = [t for t in await r.json() if t["type"] == "page" and "8000" in t["url"]]
+                        targets = [t for t in await r.json() if t["type"] == "page" and t["url"].startswith(BASE)]
                     if targets:
                         break
                 except aiohttp.ClientError:
@@ -180,6 +184,25 @@ async def main():
                 page = Page(ws)
                 while await page.js("document.readyState") != "complete":
                     await asyncio.sleep(0.3)
+                for i in range(240):   # a sleeping free service first shows its host's "waking up" page (~1 min)
+                    if await page.js("location.pathname === '/login' || !!document.body.dataset.version"):
+                        break
+                    if i % 20 == 0:
+                        print("   waiting for the app page:", await page.js("document.title"))
+                    await asyncio.sleep(0.5)
+                if await page.js("location.pathname") == "/login":       # password gate of a deployed copy
+                    password = os.environ.get("MILA_TEST_PASSWORD")
+                    if not password:
+                        raise SystemExit("Login page shown - put MILA_TEST_PASSWORD=... into .env")
+                    await page.js(f"document.querySelector('input[name=password]').value = {json.dumps(password)};"
+                                  "document.querySelector('form').submit()")
+                    for _ in range(60):
+                        await asyncio.sleep(0.5)
+                        if await page.js("location.pathname + document.readyState") == "/complete":
+                            break
+                    else:
+                        raise SystemExit("Login failed - check MILA_TEST_PASSWORD")
+                    print("Logged in at", BASE)
                 print("Page version:", await page.js("document.body.dataset.version"))
                 if history_only:
                     await check_history(page, "3_history.png")
@@ -209,7 +232,7 @@ async def main():
         finally:
             chrome.terminate()
             if restore is not None:
-                async with http.put("http://127.0.0.1:8000/api/settings", json=restore) as r:
+                async with http.put(f"{BASE}/api/settings", json=restore) as r:
                     print("Settings restored:", r.status)
 
 

@@ -203,7 +203,9 @@ export function createOrbRenderer(
           state.speed *
           (1 + state.activity * 0.6);
       previous = state.animated ? now : 0;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // up to 3x: iPhones are 3x, and a 2x cap drew the orb at 2/3 resolution there (blurry edge).
+      // The orb is at most ~176 css px, so 3x is still only ~280k pixels per frame.
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const width = Math.max(1, Math.round(size.width * dpr));
       const height = Math.max(1, Math.round(size.height * dpr));
       if (canvas.width !== width || canvas.height !== height) {

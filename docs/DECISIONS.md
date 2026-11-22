@@ -750,3 +750,34 @@ beim Satzende im Zwischenergebnis vorbereiten, Ton aber erst nach bestätigtem T
   weiterhin Deepgram (D24). Auf dem PC ist Maya jetzt eingestellt.
 - **Gemessen:** erster Ton 0,72 s bei kalter Verbindung, 0,14 s warm (die App wärmt die Verbindung vor, während Claude
   denkt). Browser-Gespräch mit Maya: 1,69 / 1,65 / 1,59 s (Stimme 0,14–0,17 s). 1 neuer Test (88).
+
+## D52 – Deployment auf Cloudflare Containers, Verlauf in D1 · vorbereitet (22.11.2026, V2)
+- **Wunsch (Noah):** die App öffentlich erreichbar machen, auf Cloudflare (gegenüber Fly.io bewusst gewählt: mehr
+  zu lernen – Container, Worker, Durable Objects, D1, zustandsloses Design).
+- **Aufbau:** Worker (`cloudflare/src/index.ts`) → **ein** Durable Object `MilaContainer` (fester Name
+  `mila-weur`, Ortshinweis Westeuropa) → startet unseren Docker-Container (`Dockerfile`, Python 3.13 slim,
+  uvicorn auf Port 8080) und leitet alle Anfragen inkl. Gesprächs-WebSocket weiter. Keys kommen als Cloudflare-Secrets
+  und werden beim Start als Umgebungsvariablen in den Container gegeben. Instanz `standard-1` (½ vCPU, 4 GiB) –
+  `lite` (1/16 vCPU) würde jede Antwort bremsen. 10 min ohne Anfrage → Container schläft (kostet nichts).
+- **Warum D1:** die Platte des Containers ist flüchtig („fresh disk“ nach jedem Schlafen), die SQLite-Datei wäre weg.
+  D1 ist SQLite bei Cloudflare – gleiches SQL. `storage.py` schickt alle Statements über `_run()` entweder an die
+  Datei (Standard, PC/Mac) oder per REST an D1 (`STORAGE_BACKEND=d1`, `app/d1.py`, nur Standardbibliothek).
+- **Kompromisse:** Nachrichten finden ihren Call per `(SELECT MAX(id) FROM calls)` in derselben Transaktion → ein
+  Request statt zwei. Lesen wird bei 429/5xx bis zu 3× wiederholt, Schreiben nicht (sonst Gefahr doppelter Calls)
+  → JSON-Notkopie wie D26 (im Container flüchtig). Löschen löscht Nachrichten ausdrücklich (nicht nur per CASCADE).
+- **Tests:** alle Speicher-Tests laufen doppelt (SQLite + gefälschtes D1, `tests/fake_d1.py`); `scripts/d1_smoke.py`
+  prüft einmal das echte D1. Produktions-Image ohne Testpakete (`requirements-dev.txt`).
+
+## D53 – Passwort, Kostenbremsen, Health-Check · umgesetzt (22.11.2026, V2)
+- **Problem:** öffentlich erreichbar heisst: jeder mit dem Link könnte Gespräche starten (Kosten ~0,30 $ pro Call)
+  und den Verlauf mit Gründerdaten lesen.
+- **Passwort (Noahs Wahl: ein gemeinsames Passwort):** `app/auth.py`, nur aktiv wenn `APP_PASSWORD` gesetzt ist
+  (PC/Mac unverändert). Login-Seite → Cookie `mila_session` = Ablaufzeit + HMAC-Signatur (Secret `SESSION_SECRET`,
+  Passwort-Hash eingemischt: neues Passwort meldet alle ab), HttpOnly, SameSite=Lax, Secure hinter https, 7 Tage.
+  Middleware schützt alles ausser `/login` und `/health`; der WebSocket prüft Cookie **und** Origin (gegen
+  Cross-Site-WebSocket-Hijacking). 5 Fehlversuche pro IP in 15 min → gesperrt.
+- **Kostenbremsen (`app/limits.py`):** `MAX_CONCURRENT_CALLS` (Cloud 1), `DAILY_BUDGET_USD` (Cloud 3 $, rollende
+  24 h über `julianday()`, damit Zeitzonen korrekt verglichen werden; bei Datenbankfehler wird der Call abgelehnt =
+  „fail closed“), `MAX_CALL_MINUTES` (15, Sicherheitsnetz). Ablehnung erscheint als normale Fehlermeldung im Browser.
+- **`/health`:** der Durable Object fragt ihn nach dem Start ab und schickt erst dann echte Anfragen.
+- **Tests:** 17 neue (`tests/test_deploy_guards.py`), insgesamt 115 + 1 übersprungen.

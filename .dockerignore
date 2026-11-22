@@ -1,0 +1,19 @@
+# Files Docker never sends to the build ("build context"). Two reasons:
+#  1. secrets: .env must never end up inside an image (anyone with the image could read the keys)
+#  2. speed: node_modules, virtual environments and data are big and not needed in the image
+.env
+.env.*
+.dev.vars
+*.zip
+.git
+.venv
+.venv-phoenix
+__pycache__
+*.pyc
+.pytest_cache
+data
+docs
+scripts
+tests
+web
+cloudflare

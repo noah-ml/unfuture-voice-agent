@@ -89,7 +89,7 @@ from hearing herself. Language, form of address, voice, patience and the topic c
 .venv/Scripts/python -m pytest                       # unit tests
 .venv/Scripts/python scripts/e2e_call.py             # full simulated call against the running server
 .venv/Scripts/python scripts/browser_test.py         # real Chrome, fake microphone
-SCALE=2 .venv/Scripts/python scripts/ui_screens.py   # the screenshots in this README, no API cost
+SCHEME=dark SCALE=2 .venv/Scripts/python scripts/ui_screens.py   # the screenshots in this README, no API cost
 ```
 
 **Deploy.** The `Dockerfile` runs on Render with Cloudflare D1 as storage (`STORAGE_BACKEND=d1`), and `cloudflare/`

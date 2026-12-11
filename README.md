@@ -70,6 +70,25 @@ The full system design, including what breaks first at 10x and 100x load, is in
 | Latency | `scripts/bench_latency.py`: time to first token, first sentence and first audio byte |
 | Deploy | `scripts/d1_smoke.py`: smoke test against the real Cloudflare D1 before every deploy |
 
+## Built with
+
+| Area | Stack |
+|---|---|
+| Server | Python, FastAPI, uvicorn, asyncio, aiohttp, Pydantic, SQLite, Cloudflare D1 |
+| Voice and models | Deepgram Nova-3 speech-to-text, Claude Haiku and Claude Sonnet (Anthropic SDK), ElevenLabs text-to-speech with Deepgram Aura-2 as fallback, audiotsm (WSOLA tempo), NumPy |
+| Interface | React, Vite, Tailwind CSS, Motion, the beUI voice orb |
+| Testing and evals | pytest, pytest-asyncio, Chrome DevTools Protocol, Arize Phoenix with OpenInference tracing, LLM judge |
+| Deploy | Docker, Render, Cloudflare D1, Cloudflare Containers |
+
+I built it with Claude Code and three open-source skills:
+
+- [humanizer](https://github.com/blader/humanizer) (MIT): its patterns for natural language became Mila's speaking
+  rules and the criteria of the LLM judge. Measured on the same test set, the human-sounding score rose from 3.18 to
+  3.87 out of 5 (decisions D45 and D50).
+- [system-design and architecture-diagram](https://github.com/proyecto26/system-design-skills) (MIT): the as-built
+  design document and the architecture diagram above.
+- dataviz: its validator checked the colours of the response-time chart.
+
 ## Run it
 
 Python 3.10+ and API keys for Anthropic and Deepgram (ElevenLabs optional).

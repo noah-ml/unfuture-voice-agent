@@ -80,14 +80,19 @@ The full system design, including what breaks first at 10x and 100x load, is in
 | Testing and evals | pytest, pytest-asyncio, Chrome DevTools Protocol, Arize Phoenix with OpenInference tracing, LLM judge |
 | Deploy | Docker, Render, Cloudflare D1, Cloudflare Containers |
 
-I built it with Claude Code and three open-source skills:
+I built it with Claude Code and these skills:
 
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack): the workflow layer for planning, reviewing and
+  verifying changes.
 - [humanizer](https://github.com/blader/humanizer) (MIT): its patterns for natural language became Mila's speaking
   rules and the criteria of the LLM judge. Measured on the same test set, the human-sounding score rose from 3.18 to
   3.87 out of 5 (decisions D45 and D50).
 - [system-design and architecture-diagram](https://github.com/proyecto26/system-design-skills) (MIT): the as-built
   design document and the architecture diagram above.
 - dataviz: its validator checked the colours of the response-time chart.
+
+Evals run in [Arize Phoenix](https://github.com/Arize-ai/phoenix): every call is traced with OpenInference, and the
+five founder personas run as a Phoenix experiment with code evaluators and an LLM judge.
 
 ## Run it
 

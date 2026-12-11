@@ -76,9 +76,12 @@ The full system design, including what breaks first at 10x and 100x load, is in
 |---|---|
 | Server | Python, FastAPI, uvicorn, asyncio, aiohttp, Pydantic, SQLite, Cloudflare D1 |
 | Voice and models | Deepgram Nova-3 speech-to-text, Claude Haiku and Claude Sonnet (Anthropic SDK), ElevenLabs text-to-speech with Deepgram Aura-2 as fallback, audiotsm (WSOLA tempo), NumPy |
-| Interface | React, Vite, Tailwind CSS, Motion, the beUI voice orb |
+| Interface | Figma (UX design), React, Vite, Tailwind CSS, Motion, the beUI voice orb |
 | Testing and evals | pytest, pytest-asyncio, Chrome DevTools Protocol, Arize Phoenix with OpenInference tracing, LLM judge |
 | Deploy | Docker, Render, Cloudflare D1, Cloudflare Containers |
+
+The interface was designed in Figma: the call screen, the topic chips, the history and the settings, which the
+React UI then implements.
 
 I built it with Claude Code and these skills:
 

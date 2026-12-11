@@ -31,13 +31,13 @@ FAKE_CALL_JS = """(() => {
   send({type: '_open'});
   const lines = [
     ['user', 'Wir sind Greenloop aus Zürich. Wir bauen eine Kamera-Software für Kantinen.'],
-    ['agent', 'Kamera-Software für Kantinen. Wie weit ist das Produkt inzwischen?'],
+    ['agent', 'Und wie weit sind Sie damit? Läuft die Software schon irgendwo?'],
     ['user', 'Das MVP läuft seit Mai in drei Pilotkantinen.'],
-    ['agent', 'Drei Pilotkantinen seit Mai. Wer steckt hinter Greenloop, wie ist Ihr Team aufgestellt?'],
+    ['agent', 'Also schon im echten Betrieb. Wer steht denn hinter Greenloop?'],
     ['user', 'Wir sind zu dritt: ich als Informatiker, eine Gastronomin mit zehn Jahren Kantinenerfahrung und ein CTO aus der Bilderkennung.'],
-    ['agent', 'Zehn Jahre Kantinenerfahrung, okay. Gibt es schon zahlende Kunden?'],
+    ['agent', 'Ihre Kollegin kennt das Problem also aus der eigenen Küche. Zahlen die Kantinen schon für die Software?'],
     ['user', 'Wir haben schon ein paar Kunden, das läuft ganz gut.'],
-    ['agent', 'Verstehe. Wie viele sind es genau, und seit wann arbeiten Sie mit ihnen?'],
+    ['agent', 'Wie viele sind es denn genau, und seit wann zahlen sie?'],
   ];
   lines.forEach(([role, text], turn) => send(role === 'user' ? {type: 'user_final', text} : {type: 'agent', text, turn}));
   const titles = ['Team', 'Produkt & Stand', 'Traktion', 'Markt & Wettbewerb', 'Finanzierungsbedarf', 'Geplante Runde'];

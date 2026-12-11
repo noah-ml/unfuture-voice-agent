@@ -74,6 +74,10 @@ async def main():
                 # light design is the main look (D48); SCHEME=dark shows the dark variant
                 await page.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme",
                                 "value": __import__("os").environ.get("SCHEME", "light")}])
+                scale = float(__import__("os").environ.get("SCALE", "1"))   # SCALE=2: retina shots for the README
+                if scale != 1:
+                    await page.call("Emulation.setDeviceMetricsOverride", width=1280, height=800,
+                                    deviceScaleFactor=scale, mobile=False)
                 while await page.js("document.readyState") != "complete":
                     await asyncio.sleep(0.3)
                 await shot(page, "ui_start.png")
@@ -90,7 +94,7 @@ async def main():
                 await page.js("document.querySelector('#settings-cancel').click()")
                 await page.js(FAKE_CALL_JS)
                 await shot(page, "ui_call.png")
-                await page.call("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+                await page.call("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=scale, mobile=True)
                 await shot(page, "ui_phone_call.png")
                 await page.js("location.reload()")
                 await asyncio.sleep(1.5)

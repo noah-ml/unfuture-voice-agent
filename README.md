@@ -1,86 +1,114 @@
-# Startup-Erstgespräch – AI Voice-Agent
+<h1 align="center">Mila</h1>
 
-Web-basierter Voice-Agent, der ein Erstgespräch mit Startup-Gründern führt
-(Coding Challenge unfuture Advisory). Gründer sprechen im Browser, die Agentin „Mila“ antwortet mit Stimme,
-arbeitet sechs Themen ab, hakt bei vagen Angaben genau einmal nach, fasst am Ende zusammen und speichert
-das Ergebnis strukturiert.
+<p align="center">
+  A browser voice agent that runs the first call with startup founders.<br>
+  It listens, asks about six topics, follows up once when an answer stays vague, and saves a structured summary.
+</p>
 
-**Schneller Pfad (sprechen):** Browser-Mikrofon → Deepgram Nova-3 (Speech-to-Text) → Claude Haiku 5.5 →
-ElevenLabs „Bella“ (eleven_v4_turbo; Fallback: Deepgram Aura-2 „Elara“) → Browser-Lautsprecher.
-Alles im Streaming; der erste Satz wird gesprochen, während Claude den Rest schreibt. Ziel < 2 s, gemessen ~1,8 s.
+<p align="center">
+  <img src="docs/images/start.png" alt="Mila start screen with the voice orb" width="900">
+</p>
 
-**Langsamer Pfad (mitschreiben):** Nach jeder Antwort aktualisiert Claude Sonnet 5.5 im Hintergrund die
-Themen-Checkliste (Structured Output). Am Ende ruft Claude das Tool `save_result` auf.
+<p align="center">
+  <b>~1.7 s</b> median from the founder's last word to Mila's first sound &nbsp;·&nbsp;
+  <b>116</b> automated tests &nbsp;·&nbsp;
+  <b>German and English</b> calls &nbsp;·&nbsp;
+  cost metered per call
+</p>
 
-**Verlauf:** Jedes Gespräch wird in SQLite gespeichert (`data/calls.db`: Gespräch + Nachrichten mit Zeitstempel +
-Ergebnis). Knopf „Verlauf“ zeigt alle vergangenen Gespräche mit Transkript, Checkliste und Ergebnis.
+---
 
-**Einstellungen:** Name der Agentin, Anrede (Sie/Du), Sprache des Gesprächs (Deutsch/English), Stimme
-(ElevenLabs Bella / Deepgram), Geduld (zügig/normal/geduldig) und Fragenkatalog (Themen an/aus, ändern, eigene
-Themen). Gespeichert auf dem Server, gelten ab dem nächsten Gespräch.
+## The call
 
-**Kosten:** Jedes Gespräch misst, was es verbraucht (Claude-Tokens pro Zweck, Sekunden Spracherkennung, Zeichen
-für die Stimme) und rechnet die Kosten aus – sichtbar auf der Ergebnis-Karte und im Verlauf.
+<p align="center">
+  <img src="docs/images/call.png" alt="Live call: transcript, topic chips and the speaking orb" width="900">
+</p>
 
-**Vor einer Demo:** `scripts/clean_history.py [--keep N]` sichert die Datenbank und löscht alte Testgespräche
-(Einstellungen bleiben).
+The founder talks in the browser and Mila answers with her voice. The chips above the transcript show which of the
+six topics (team, product, traction, market, funding need, planned round) are settled, vague or still open. When the
+call ends, Mila sums up and stores the result.
 
-## Starten
+<table>
+  <tr>
+    <td width="68%"><img src="docs/images/history.png" alt="Call history with result, response-time chart and topic state"></td>
+    <td width="32%"><img src="docs/images/phone.png" alt="The call on a phone"></td>
+  </tr>
+  <tr>
+    <td>Every call lands in the history: result, open points, transcript, final topic state and a response-time
+    chart that splits each answer into turn detection, Claude and voice.</td>
+    <td>The same call on a phone.</td>
+  </tr>
+</table>
 
-1. Python 3.10+ und die Abhängigkeiten:
-   ```
-   python -m venv .venv
-   .venv\Scripts\python -m pip install -r requirements-dev.txt
-   ```
-2. `.env.example` nach `.env` kopieren und die Keys eintragen (Anthropic, Deepgram, optional ElevenLabs).
-3. `start.bat` doppelklicken – oder:
-   ```
-   .venv\Scripts\python -m uvicorn app.main:app --port 8000
-   ```
-4. Im Browser (Chrome) `http://127.0.0.1:8000` öffnen → „Gespräch starten“ → Mikrofon erlauben.
-   Kopfhörer verhindern, dass die Agentin sich selbst hört.
+## How it works
 
-### Auf dem Mac
+Two paths run side by side, so speaking never waits for thinking.
 
-Ordner kopieren, dann im Terminal:
-```
-cd ~/Desktop/unfuture_voice_agent
-bash setup-mac.sh     # einmalig: Python-Umgebung, Pakete, Keys, Tests
-bash start-mac.sh     # startet den Server und öffnet den Browser (Beenden: Ctrl+C)
-```
+**Fast path, speaks.** Browser microphone → Deepgram Nova-3 streaming speech-to-text → Claude Haiku → ElevenLabs
+text-to-speech (Deepgram Aura-2 as fallback) → browser. Everything streams: the first sentence is spoken while Claude
+is still writing the rest. A semantic end-of-turn check decides whether the founder is done or only pausing.
 
-## Tests
+**Slow path, thinks.** After every answer, Claude Sonnet updates the topic checklist through structured output in the
+background. At the end it calls the `save_result` tool, in parallel with the goodbye.
 
-```
-.venv\Scripts\python -m pytest                # 85 Tests: Satz-Zerlegung, Turn-Erkennung, Tempo, Uhr, Interview-Regeln, TTS, Wächter, Speicherung, Einstellungen, Kosten
-.venv\Scripts\python scripts\e2e_call.py      # komplettes simuliertes Interview gegen den laufenden Server
-.venv\Scripts\python scripts\browser_test.py  # echter Chrome mit Fake-Mikrofon: Seite, Checkliste, Stopp, Verlauf, Screenshots
-.venv\Scripts\python scripts\browser_test.py --history-only  # nur die Verlaufsansicht (ohne Gespräch, ohne API-Kosten)
-.venv\Scripts\python scripts\browser_test.py --english       # englischer Gründer, Einstellung Sprache = English
-.venv\Scripts\python scripts\browser_test.py --settings "{\"address\": \"du\"}"  # beliebige Einstellungen für einen Lauf
-.venv\Scripts\python scripts\followup_eval.py --topics   # hakt Mila bei vagen Antworten nach, bei klaren nicht? (echte Modelle, < 20 Cent)
-```
-Geänderte Einstellungen stellt der Browser-Test danach wieder her.
-Unten auf der Seite steht die Code-Version; ist ein Browser-Tab älter als der Server, lädt er sich selbst neu.
-Für den End-to-End-Test spielt Claude Haiku einen Gründer (Faktenblatt „Greenloop“). Tipp: Server mit
-`TTS_PROVIDER=deepgram` starten, um ElevenLabs-Guthaben zu sparen.
+<p align="center">
+  <img src="docs/images/architecture.png" alt="Architecture: browser, FastAPI server with CallSession, Deepgram, Claude Haiku and Sonnet, ElevenLabs, SQLite" width="900">
+</p>
 
-## Aufbau
+The full system design, including what breaks first at 10x and 100x load, is in
+[`docs/design/voice-agent.md`](docs/design/voice-agent.md). Every design choice and its trade-off is logged in
+[`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-| Datei | Aufgabe |
+## How it is tested
+
+| Layer | What runs |
 |---|---|
-| `app/main.py` | Webserver: Seite, Verlauf (`/api/calls`), Einstellungen (`/api/settings`) + WebSocket `/ws` pro Gespräch |
-| `app/session.py` | ein Gespräch: Ohr → Gehirn → Mund, Unterbrechen, Latenzmessung, Hintergrund-Analyse, Ende |
-| `app/stt.py` | Deepgram-Streaming + Erkennen, wann der Gründer fertig ist |
-| `app/llm.py` | Claude-Streaming + Zerlegung in Sätze |
-| `app/tts.py` | Stimmen-Anbieter (ElevenLabs, Deepgram) + WSOLA-Tempo |
-| `app/interview.py` | Themen-Checkliste, Regeln (einmal nachhaken, nichts wiederholen), Briefing pro Antwort |
-| `app/analyst.py` | Hintergrund-Analyst (Structured Output) + `save_result` (Tool Calling) |
-| `app/prompts.py` | Regeln für die sprechende Agentin, Begrüßung |
-| `app/storage.py` | SQLite: Gespräche + Nachrichten speichern, Verlauf lesen/löschen, Einstellungen, JSON-Notfallspeicher |
-| `app/user_settings.py` | Einstellungen: prüfen (Pydantic), laden/speichern, in die Settings eines Gesprächs umwandeln |
-| `app/usage.py` | Verbrauch pro Gespräch messen (Tokens, Audio-Sekunden, Zeichen) und Kosten ausrechnen |
-| `web/` | Quellcode der Oberfläche (React, D48): `cd web; npm install; npm run build` → `static/ui/` |
-| `static/` | Ausgelieferte Seite: `index.html`, gebaute App `ui/`, Mikrofon-Worklet |
-| `scripts/` | Messungen (Latenz, Stimmen, Tempo), End-to-End- und Browser-Test, Nachhak-Test, Mac-Paket, Verlauf aufräumen |
-| `docs/` | Plan, Entscheidungslog (D1–D51), Systemdesign `docs/design/voice-agent.md` + Diagramm `voice-agent-architecture.html` |
+| Unit | `pytest`: sentence splitting, turn detection, tempo, interview rules, TTS, watchdog, storage, settings, cost |
+| End to end | `scripts/e2e_call.py`: Claude Haiku plays a founder from a fact sheet, its answers are spoken and streamed into the WebSocket, and a deliberately vague answer checks that Mila follows up exactly once |
+| Browser | `scripts/browser_test.py`: real Chrome with a fake microphone, driven over the DevTools protocol, with screenshots |
+| Quality | `scripts/eval_calls.py`: five founder personas as a Phoenix experiment; latency (median, p90, share under 2 s), topic coverage and an LLM judge |
+| Latency | `scripts/bench_latency.py`: time to first token, first sentence and first audio byte |
+| Deploy | `scripts/d1_smoke.py`: smoke test against the real Cloudflare D1 before every deploy |
+
+## Run it
+
+Python 3.10+ and API keys for Anthropic and Deepgram (ElevenLabs optional).
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt     # macOS: bash setup-mac.sh
+cp .env.example .env                                            # add your keys
+.venv/Scripts/python -m uvicorn app.main:app --port 8000        # macOS: bash start-mac.sh
+```
+
+Open `http://127.0.0.1:8000` in Chrome, press **Gespräch starten** and allow the microphone. Headphones stop Mila
+from hearing herself. Language, form of address, voice, patience and the topic catalogue live under
+**Einstellungen**.
+
+```bash
+.venv/Scripts/python -m pytest                       # unit tests
+.venv/Scripts/python scripts/e2e_call.py             # full simulated call against the running server
+.venv/Scripts/python scripts/browser_test.py         # real Chrome, fake microphone
+SCALE=2 .venv/Scripts/python scripts/ui_screens.py   # the screenshots in this README, no API cost
+```
+
+**Deploy.** The `Dockerfile` runs on Render with Cloudflare D1 as storage (`STORAGE_BACKEND=d1`), and `cloudflare/`
+holds a Cloudflare Containers setup. In the cloud a password gate (`APP_PASSWORD`) and cost limits
+(`MAX_CONCURRENT_CALLS`, `DAILY_BUDGET_USD`, `MAX_CALL_MINUTES`) are on. See `.env.example`.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `app/main.py` | FastAPI server: page, history and settings API, one WebSocket per call |
+| `app/session.py` | One call: ear → brain → mouth, barge-in, latency and cost meter, background analyst |
+| `app/stt.py` · `app/llm.py` · `app/tts.py` | Deepgram streaming and turn detection · Claude streaming split into sentences · voice providers and tempo |
+| `app/interview.py` · `app/analyst.py` | Topic checklist and interview rules · structured-output analyst and `save_result` tool |
+| `app/storage.py` · `app/d1.py` | SQLite locally, Cloudflare D1 in the cloud, JSON fallback |
+| `web/` | React UI (`npm install && npm run build` → `static/ui/`) |
+| `scripts/` | Benchmarks, end-to-end, browser and eval runs |
+| `docs/` | Plan, decision log, system design and architecture diagram |
+
+The voice orb is adapted from [beUI](web/LICENSE-beui.md) (MIT).
+
+<sub>Built for the unfuture Advisory coding challenge. The interface speaks German; calls run in German or English.</sub>

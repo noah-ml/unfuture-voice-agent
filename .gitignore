@@ -15,3 +15,6 @@ scripts/results/
 
 # private interview prep (not part of the deliverable)
 docs/private/
+
+# local archives (may contain keys)
+*.zip

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/start.png" alt="Mila start screen with the voice orb" width="900">
+  <img src="docs/images/start-dark.png" alt="Mila start screen with the voice orb" width="900">
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 ## The call
 
 <p align="center">
-  <img src="docs/images/call.png" alt="Live call: transcript, topic chips and the speaking orb" width="900">
+  <img src="docs/images/call-dark.png" alt="Live call: transcript, topic chips and the speaking orb" width="900">
 </p>
 
 The founder talks in the browser and Mila answers with her voice. The chips above the transcript show which of the
@@ -30,8 +30,8 @@ call ends, Mila sums up and stores the result.
 
 <table>
   <tr>
-    <td width="68%"><img src="docs/images/history.png" alt="Call history with result, response-time chart and topic state"></td>
-    <td width="32%"><img src="docs/images/phone.png" alt="The call on a phone"></td>
+    <td width="68%"><img src="docs/images/history-dark.png" alt="Call history with result, response-time chart and topic state"></td>
+    <td width="32%"><img src="docs/images/phone-dark.png" alt="The call on a phone"></td>
   </tr>
   <tr>
     <td>Every call lands in the history: result, open points, transcript, final topic state and a response-time
